@@ -13,7 +13,7 @@ struct Skeleton {
   uint32_t id{0};
   std::vector<uint16_t> parentIndices;
   std::vector<glm::mat4> invBindMats;
-  std::vector<Sim3> pose;
+  std::vector<Sim3> boneLocal;
 #ifdef XEVDEBUG
   std::vector<std::string> boneNames;
 #endif

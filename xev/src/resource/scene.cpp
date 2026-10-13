@@ -151,10 +151,11 @@ void Scene::parse_mesh(std::vector<Mesh>& meshes,
       }
     }
 
-    {  // palette
-      std::vector<glm::uvec4> boneIndices;
-      std::vector<glm::vec4> boneWeights;
+    // palette
+    std::vector<glm::uvec4> boneIndices;
+    std::vector<glm::vec4> boneWeights;
 
+    {
       auto boneIt = pri.attributes.find("JOINTS_0");
       auto weightIt = pri.attributes.find("WEIGHTS_0");
       if (boneIt != pri.attributes.end() && weightIt != pri.attributes.end()) {
@@ -199,11 +200,11 @@ void Scene::parse_mesh(std::vector<Mesh>& meshes,
         }
       }
     }
-  }
 
-  meshes.push_back(Mesh(name, model_mat, mat_id, std::move(positions),
-                        std::move(normals), std::move(uvs), std::move(faces)));
-}
+    meshes.push_back(Mesh(name, model_mat, mat_id, std::move(positions),
+                          std::move(normals), std::move(uvs), std::move(faces),
+                          std::move(boneIndices), std::move(boneWeights)));
+  }
 }
 
 void Scene::load_gltf(const FileSystem& fileSys,
@@ -301,6 +302,17 @@ void Scene::load_gltf(const FileSystem& fileSys,
       XEV_WARN("Unsupported channel count: {}", gltf_img.component);
     }
     images.emplace_back(img);
+  }
+
+  // parsing skeleton
+  std::unordered_map<int, int> parentLookup;
+  for (int n = 0; n < static_cast<int>(); ++n) {
+    for (int child : model.nodes[n].children) parentLookup[child] = n;
+  }
+
+  for (size_t s = 0; s < model.skins.size(); ++s) {
+    const auto& gltf_skin = model.skins[n];
+    Skeleton skel;
   }
 
   // parsing geometry
