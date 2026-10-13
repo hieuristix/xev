@@ -33,3 +33,14 @@ And you should see the following image
 
 3. Note
  - Local object frame uses right-handed RDF system (+x - Right, +y - Down, +z - Front).
+
+# Citation
+
+```
+@misc{nanobind,
+   author = {Wenzel Jakob},
+   year = {2022},
+   note = {https://github.com/wjakob/nanobind},
+   title = {nanobind: tiny and efficient C++/Python bindings}
+}
+```

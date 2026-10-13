@@ -67,6 +67,9 @@ add_subdirectory(ext/jolt/Build EXCLUDE_FROM_ALL)
 set(ENTT_BUILD_TESTING OFF CACHE BOOL "" FORCE)
 add_subdirectory(ext/entt EXCLUDE_FROM_ALL)
 
+# nanobind
+add_subdirectory(ext/nanobind EXCLUDE_FROM_ALL)
+
 # engine
 add_subdirectory(xev)
 
@@ -87,9 +90,13 @@ endif()
 
 # tools (enabled via -DMAKE_TOOL_<NAME>=ON)
 option(MAKE_TOOL_PAXER "Build the PaXer tool" OFF)
+option(MAKE_TOOL_PAXER "Build the Binder tool" OFF)
 
 if (MAKE_TOOL_PAXER)
   add_subdirectory(tool/paxer)
+endif()
+if (MAKE_TOOL_BINDER)
+  add_subdirectory(tool/binder)
 endif()
 
 # testing

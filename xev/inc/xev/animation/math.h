@@ -8,6 +8,8 @@ namespace xev {
 
 struct Sim3;
 
+inline constexpr uint16_t BONE_NO_PARENT = 0xFFFF;
+
 void forward_kinematics(std::span<const Sim3> localTransform,
                         std::span<const uint16_t> parents,
                         std::span<const glm::mat4> invBindMat,
