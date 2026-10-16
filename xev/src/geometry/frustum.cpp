@@ -64,7 +64,7 @@ Frustum::Frustum(const Camera& camera) {
 
 Frustum::~Frustum() {}
 
-bool Frustum::contains(const Sphere& sphere) {
+bool Frustum::contains(const Sphere& sphere) const {
   for (const auto& plane : m_planes) {
     float d = glm::dot(glm::vec3(plane), sphere.origin) + plane.w;
     if (d < -sphere.radius) return true;

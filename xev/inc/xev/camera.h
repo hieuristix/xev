@@ -37,7 +37,7 @@ struct Camera {
   float ev100() const;
   float exposure() const;
 
-  bool can_see(Mesh& mesh) const;
+  bool can_see(const Mesh& mesh) const;
 
   glm::quat rot;
   glm::vec3 pos;

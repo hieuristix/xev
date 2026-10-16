@@ -10,7 +10,9 @@
 #include <xev/geometry/sphere.h>
 #include <xev/logger.h>
 #include <xev/resource/buffer.h>
+#include <xev/resource/buffer_array.h>
 #include <xev/resource/resource.h>
+#include <xev/frame_context.h>
 
 namespace xev {
 
@@ -32,7 +34,8 @@ struct Mesh : public Resource {
        std::vector<glm::vec3> normals,
        std::vector<glm::vec2> uvs,
        std::vector<glm::uvec3> faces,
-       std::vector<VertexPalette> palette = {});
+       std::vector<glm::uvec4> boneIndices = {},
+       std::vector<glm::vec4> boneWeights = {});
 
   const std::string& get_name() const;
   glm::mat4 get_model_mat() const;
@@ -42,7 +45,7 @@ struct Mesh : public Resource {
   uint32_t get_face_count() const;
   uint32_t get_vertex_count() const;
 
-  bool is_skinned() const { return !m_skinning.empty(); }
+  bool is_skinned() const { return !m_boneIndices.empty(); }
   VkDeviceAddress get_bone_indices_addr() const;
   VkDeviceAddress get_bone_weights_addr() const;
   VkDeviceAddress get_skinned_vert_addr(uint32_t frameIdx = 0) const;
@@ -111,7 +114,7 @@ struct Mesh : public Resource {
   std::vector<glm::vec2> m_uvs;
   uint32_t m_mat_id;
 
-  std::vector<glm::uvec4> m_boneIdices;
+  std::vector<glm::uvec4> m_boneIndices;
   std::vector<glm::vec4> m_boneWeights;
 };
 

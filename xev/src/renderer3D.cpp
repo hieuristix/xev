@@ -61,7 +61,7 @@ void Renderer3D::prepare_render(VkCommandBuffer& cmdbuf,
   vkCmdBeginRendering(cmdbuf, &render_info);
 }
 
-void Renderer3D::wait_skinning() {
+void Renderer3D::wait_skinning(VkCommandBuffer cmdbuf) {
   // need vertex data available before skinning
   const VkMemoryBarrier2 barrier = {
       .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
@@ -78,14 +78,14 @@ void Renderer3D::wait_skinning() {
   vkCmdPipelineBarrier2(cmdbuf, &info);
 }
 
-void Renderer3D::draw(const VkCommandBuffer cmdbuf,
+void Renderer3D::draw(VkCommandBuffer cmdbuf,
                       const Image& colorImage,
                       const Image& depthImage,
                       const GlobalDescriptorSet& desc_set,
                       const Scene& scene,
                       const Camera& camera,
                       const Color4<float>& clearColor,
-                      const uint32_t currFrameIdx = 0) {
+                      const uint32_t currFrameIdx) {
   XEV_ASSERT(scene.on_device() && colorImage.on_device() &&
              depthImage.on_device());
 
@@ -104,20 +104,20 @@ void Renderer3D::draw(const VkCommandBuffer cmdbuf,
         .materialId = mesh.get_material_id(),
     });
 
-    if (isAnimated || !mesh.is_skinned) continue;
+    if (isAnimated || !mesh.is_skinned()) continue;
 
     m_skinningInfos.push_back({
-        .boneTransform = m_bufArrBoneTransforms.get_addr(currFrameIdx),
+        .boneTransforms = m_bufArrBoneTransforms.get_addr(currFrameIdx),
         .boneIndices = mesh.get_bone_indices_addr(),
         .boneWeights = mesh.get_bone_weights_addr(),
-        .iBuf = mesh.get_vert_addr(),
-        .oBuf = mesh.get_skinned_vert_addr(currFrameIdx),
+        .iVertBuf = mesh.get_vert_addr(),
+        .oVertBuf = mesh.get_skinned_vert_addr(currFrameIdx),
         .offset = 0,
         .count = mesh.get_vertex_count(),
     });
   }
 
-  if (!m_skinningInfos) {
+  if (!m_skinningInfos.empty()) {
     dispatch_skinning(cmdbuf);
     wait_skinning(cmdbuf);
   }
@@ -135,11 +135,11 @@ void Renderer3D::upload_skinning(uint32_t currFrameIdx,
                                  std::span<const glm::mat4> transforms) {
   // URGENT TODO This function is incomplete without proper syncing
   // this it update regularly, direct upload can cause performance issue
-  XEV_ASSERT(currFrameIdx < m_bufArrBoneTransforms.size());
-  XEV_ASSERT(data.size() <= MAX_BONES);
-  m_bufArrBoneTransforms[currFrameIdx].write(transforms.data(),
-                                             transforms.size_bytes());
-  m_numBones[currFrameIdx] = static_cast<uint32_t>(data.size());
+  XEV_ASSERT(currFrameIdx < m_bufArrBoneTransforms.numBuffer);
+  XEV_ASSERT(transforms.size() <= MAX_BONES);
+  m_bufArrBoneTransforms.write(currFrameIdx, transforms.data(),
+                               transforms.size_bytes(), 0);
+  m_numBones[currFrameIdx] = static_cast<uint32_t>(transforms.size());
 }
 
 void Renderer3D::dispatch_skinning(VkCommandBuffer cmdbuf) {
@@ -151,6 +151,7 @@ void Renderer3D::draw_mesh(VkCommandBuffer cmdbuf,
                            const Camera& camera,
                            const uint32_t width,
                            const uint32_t height,
+                           const uint32_t currFrameIdx,
                            const bool isAnimated) {
   m_pipeMesh.draw(cmdbuf, scene, camera, m_meshInfos, width, height);
   vkCmdEndRendering(cmdbuf);

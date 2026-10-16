@@ -45,7 +45,9 @@ Game::Game() : m_running(true) {
   m_engine->init_frame_context();
   m_engine->init_network();
 
-  m_renderer3D = std::make_unique<xev::Renderer3D>(*m_engine->pipelineManager);
+  m_renderer3D = std::make_unique<xev::Renderer3D>(
+      *m_engine->pipelineManager, *m_engine->resourceManager,
+      m_engine->frameContext->get_num_frames());
   m_renderer2D = std::make_unique<xev::Renderer2D>(
       *m_engine->pipelineManager, *m_engine->resourceManager,
       m_engine->frameContext->get_num_frames());

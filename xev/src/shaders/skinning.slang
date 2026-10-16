@@ -35,10 +35,9 @@ void main(uint32_t threadID : SV_DispatchThreadID) {
 
   // front loading
   Vertex v = pc.iVertBuf[idx];
-  Palette palette = pc.palettes[idx];
 
-  uint4 b = pc.offset + palette.boneIdx;
-  float4 w = palette.weight;
+  uint4 b = pc.offset + pc.boneIndices[idx];
+  float4 w = pc.boneWeights[idx];
 
   // LBS
   float4x4 deformMat4 = w.x * pc.boneTransforms[b.x] +

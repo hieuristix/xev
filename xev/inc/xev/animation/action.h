@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <vector>
+#include <span>
 
 #include <xev/geometry/group.h>
 

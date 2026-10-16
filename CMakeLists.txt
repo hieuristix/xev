@@ -90,7 +90,7 @@ endif()
 
 # tools (enabled via -DMAKE_TOOL_<NAME>=ON)
 option(MAKE_TOOL_PAXER "Build the PaXer tool" OFF)
-option(MAKE_TOOL_PAXER "Build the Binder tool" OFF)
+option(MAKE_TOOL_BINDER "Build the Binder tool" OFF)
 
 if (MAKE_TOOL_PAXER)
   add_subdirectory(tool/paxer)

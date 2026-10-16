@@ -3,13 +3,13 @@ namespace xev {
 
 void pipe::Skinning::dispatch(VkCommandBuffer cmdbuf,
                               std::span<const DispatchInfo> infos) {
-  if (infos.count == 0) return;
+  if (infos.empty()) return;
   vkCmdBindPipeline(cmdbuf, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
 
   for (const auto& d : infos) {
     PushConst pc = {
         .boneTransforms = d.boneTransforms,
-        .boneIdices = d.boneIdices,
+        .boneIndices = d.boneIndices,
         .boneWeights = d.boneWeights,
         .iVertBuf = d.iVertBuf,
         .oVertBuf = d.oVertBuf,

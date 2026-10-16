@@ -1,4 +1,5 @@
 #pragma once
+#include <xev/resource/resource.h>
 #include <xev/vma.h>
 #include <array>
 #include <cstdint>
@@ -31,18 +32,15 @@ struct BufferArray : Resource {
   VmaMemoryUsage usage{VMA_MEMORY_USAGE_AUTO};
   uint64_t stride{0};
   uint64_t slotSize{0};
-  uint32_t numBuffer = NBUF;
+  uint32_t numBuffer{0};
 
   // minimal size for stride
   static constexpr uint64_t MIN_ALIGNMENT = 64;
 
-  void set_size(uint64_t slotSize_) { ; }
+  void set_size(uint64_t slotSize_);
+  VkDeviceAddress get_addr(uint32_t idx) const;
 
-  VkDeviceAddress get_addr(uint32_t idx) const {
-    return addr + static_cast<VkDeviceAddress>(idx * stride);
-  }
-
-  uint64_t size_device() const override { return size; }
+  uint64_t size_device() const override { return stride * numBuffer; }
   bool on_device() const override { return buffer != VK_NULL_HANDLE; }
 
   void write(const uint32_t idx,

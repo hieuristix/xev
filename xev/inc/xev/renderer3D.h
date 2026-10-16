@@ -1,7 +1,10 @@
 #pragma once
+#include <span>
+
 #include <xev/color.h>
 #include <xev/frame_context.h>
 #include <xev/pipeline/mesh.h>
+#include <xev/pipeline/skinning.h>
 #include <xev/renderer.h>
 #include <xev/resource/buffer_array.h>
 #include <xev/volk.h>
@@ -15,7 +18,7 @@ struct PipelineManager;
 
 struct Renderer3D : public Renderer {
   Renderer3D(PipelineManager& pipelineManager,
-             ResourceManager& pipelineManager,
+             ResourceManager& resourceManager,
              uint32_t numFrameInFlight);
   ~Renderer3D();
 
@@ -26,7 +29,7 @@ struct Renderer3D : public Renderer {
             const Scene& scene,
             const Camera& camera,
             const Color4<float>& clearColor,
-            const Buffer& boneTransform,
+            // const Buffer& boneTransform,
             const uint32_t currFrameIdx = 0);
   void draw_mesh(VkCommandBuffer cmdbuf,
                  const Scene& scene,
@@ -60,7 +63,7 @@ struct Renderer3D : public Renderer {
   std::vector<pipe::Mesh::DrawInfo> m_meshInfos;
 
   pipe::Skinning m_pipeSkinning;
-  std::vector<pipe::Mesh::DispatchInfo> m_skinningInfos;
+  std::vector<pipe::Skinning::DispatchInfo> m_skinningInfos;
   BufferArray m_bufArrBoneTransforms{
       FrameContext::MAX_IN_FLIGHT, MAX_BONES * sizeof(glm::mat4),
       VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |

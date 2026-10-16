@@ -1,13 +1,15 @@
 #pragma once
+#include <xev/resource/buffer_array.h>
+#include <xev/resource/sampler.h>
 #include <xev/vma.h>
 #include <xev/volk.h>
-#include <xev/resource/sampler.h>
 #include <string>
 #include <vector>
 
 namespace xev {
 
 struct Buffer;
+struct Arena;
 struct Image;
 struct HotExec;
 struct FileSystem;
@@ -34,6 +36,9 @@ struct ResourceManager {
 
   void alloc(Buffer& buf) const;
   void free(Buffer& buf) const;
+
+  void alloc(Arena& arena) const;
+  void free(Arena& arena) const;
 
   void alloc(BufferArray& bufArray) const;
   void free(BufferArray& bufArray) const;

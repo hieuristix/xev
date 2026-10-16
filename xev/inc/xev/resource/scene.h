@@ -11,7 +11,7 @@
 #include <xev/animation/puppet.h>
 #include <xev/animation/skeleton.h>
 #include <xev/camera.h>
-#include <xev/frame_buffer.h>
+#include <xev/frame_context.h>
 #include <xev/gameplay/funcpoint.h>
 #include <xev/global_descriptor_set.h>
 #include <xev/resource/image.h>
@@ -64,7 +64,7 @@ struct Scene : public Resource {
   std::vector<Action> actions;
   std::vector<Skeleton> skeletons;
 #ifdef XEVDEBUG
-  std::unordererd_map<uint32_t, std::string> debugNames;
+  std::unordered_map<uint32_t, std::string> debugNames;
 #endif
 
   std::vector<Camera> cameras;
@@ -78,9 +78,10 @@ struct Scene : public Resource {
   Buffer bufMaterials{VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                       VK_BUFFER_USAGE_TRANSFER_DST_BIT |
                       VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT};
-  BufferArray bufArrSkeletons{VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-                              VK_BUFFER_USAGE_TRANSFER_DST_BIT |
-                              VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT};
+  BufferArray bufArrSkeletons{FrameContext::MAX_IN_FLIGHT,
+                              VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                                  VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                                  VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT};
 
   void upload(const ResourceManager& manager, const HotExec& hot_exec);
   void upload_meshes(const ResourceManager& manager, const HotExec& hot_exec);
@@ -98,6 +99,7 @@ struct Scene : public Resource {
                   const tinygltf::Model& model,
                   const tinygltf::Node& node,
                   const glm::mat4& model_mat) const;
+  void parse_animation(const tinygltf::Model& model);
 };
 
 }  // namespace xev

@@ -1,4 +1,5 @@
 #include <xev/resource/buffer.h>
+#include <cstring>
 
 namespace xev {
 

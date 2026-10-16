@@ -1,4 +1,5 @@
-#include <xev/buffer_array.h>
+#include <xev/resource/buffer_array.h>
+#include <cstring>
 
 namespace xev {
 
@@ -7,7 +8,7 @@ void BufferArray::set_size(uint64_t slotSize_) {
 
   // round up multiple of MIN_ALIGNMENT
   uint64_t align = static_cast<uint64_t>(MIN_ALIGNMENT) - 1;
-  stride = (slot_size + align) & ~align;
+  stride = (slotSize + align) & ~align;
 }
 
 VkDeviceAddress BufferArray::get_addr(uint32_t idx) const {

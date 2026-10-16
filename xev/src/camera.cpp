@@ -1,8 +1,9 @@
 #include <cmath>
 
 #include <xev/camera.h>
-#include <xev/frustum.h>
+#include <xev/geometry/frustum.h>
 #include <xev/geometry/sphere.h>
+#include <xev/resource/mesh.h>
 
 namespace xev {
 
@@ -92,7 +93,7 @@ float Camera::exposure() const {
   return 1.0f / (1.2f * std::pow(2.0f, ev100()));
 }
 
-bool Camera::can_see(Mesh& mesh) const {
+bool Camera::can_see(const Mesh& mesh) const {
   Sphere s;
   mesh.get_bs(s);
   return frustum.contains(s);

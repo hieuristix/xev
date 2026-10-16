@@ -26,3 +26,7 @@ _deps/
 .idea/
 .vscode/
 *.swp
+
+# Python stuff
+venv/
+.venv/

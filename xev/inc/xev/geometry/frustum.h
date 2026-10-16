@@ -1,3 +1,5 @@
+#pragma once
+#include <array>
 #include <glm/glm.hpp>
 
 namespace xev {
@@ -6,9 +8,10 @@ struct Camera;
 struct Sphere;
 
 struct Frustum {
+  Frustum() = default;
   Frustum(const Camera& camera);
   ~Frustum();
-  bool contains(const Sphere& sphere);
+  bool contains(const Sphere& sphere) const;
 
  private:
   // corner order in direction of +z, +y, +x (near to far, up to down, left to

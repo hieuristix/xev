@@ -19,7 +19,7 @@ void forward_kinematics(std::span<const Sim3> localTransforms,
     const uint16_t pi = parents[i];
 
     modelTransform[i] =
-        (pi = BONE_NO_PARENT) ? localMat : modelTransform[pi] * localMat;
+        (pi == BONE_NO_PARENT) ? localMat : modelTransform[pi] * localMat;
 
     skinning[i] = modelTransform[i] * invBindMats[i];
   }

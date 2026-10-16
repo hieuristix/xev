@@ -2,6 +2,7 @@
 #include <xev/filesystem/fs.h>
 #include <xev/hot_exec.h>
 #include <xev/logger.h>
+#include <xev/resource/arena.h>
 #include <xev/resource/buffer.h>
 #include <xev/resource/image.h>
 #include <xev/resource/sampler.h>
@@ -76,13 +77,22 @@ void ResourceManager::free(Buffer& buf) const {
   vmaDestroyBuffer(m_allocator, buf.buffer, buf.alloc);
 }
 
+void ResourceManager::alloc(Arena& arena) const {
+  alloc(arena.buf);
+}
+
+void ResourceManager::free(Arena& arena) const {
+  free(arena.buf);
+  arena.clear();
+}
+
 void ResourceManager::alloc(BufferArray& bufArray) const {
   XEV_ASSERT(bufArray.slotSize != 0,
              "Trying to allocate an empty buffer array.");
 
   VkBufferCreateInfo buffer_info = {
       .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-      .size = bufArray.stride * bufArray.numSlot,
+      .size = bufArray.stride * bufArray.numBuffer,
       .usage = bufArray.flags,
   };
 
@@ -92,8 +102,9 @@ void ResourceManager::alloc(BufferArray& bufArray) const {
       .usage = bufArray.usage,
   };
 
-  VkResult res_ = vmaCreateBuffer(m_allocator, &buffer_info, &create_info,
-                                  &bufArray.buffer, &bufArray.alloc, &bufArray.alloc_info);
+  VkResult res_ =
+      vmaCreateBuffer(m_allocator, &buffer_info, &create_info, &bufArray.buffer,
+                      &bufArray.alloc, &bufArray.alloc_info);
 
   XEV_ASSERT_VK(res_, "Failed to create buffer");
 
@@ -106,7 +117,7 @@ void ResourceManager::alloc(BufferArray& bufArray) const {
 }
 
 void ResourceManager::free(BufferArray& bufArray) const {
-  vmaDestroyBuffer(m_allocator, buf.buffer, buf.alloc);
+  vmaDestroyBuffer(m_allocator, bufArray.buffer, bufArray.alloc);
 }
 
 void ResourceManager::upload(const HotExec& hotExec,

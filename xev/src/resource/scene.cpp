@@ -172,6 +172,9 @@ void Scene::parse_mesh(std::vector<Mesh>& meshes,
                              w_bv.byteOffset + w_acc.byteOffset;
         const int w_stride = w_acc.ByteStride(w_bv);
 
+        boneIndices.resize(positions.size());
+        boneWeights.resize(positions.size());
+
         for (size_t i = 0; i < positions.size(); ++i) {
           const auto* b_ptr = b_data + i * b_stride;
           if (b_acc.componentType == TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE) {
@@ -213,25 +216,23 @@ void Scene::parse_animation(const tinygltf::Model& model) {
 
   std::vector<int> parentLookup(numNodes, -1);
   for (size_t parentIdx = 0; parentIdx < numNodes; ++parentIdx) {
-    for (int childIdx : model.nodes[parentIdx])
+    for (int childIdx : model.nodes[parentIdx].children)
       parentLookup[childIdx] = parentIdx;
   }
 
-  auto acc_to_ptr =
-      [&](int accIdx) {
-        const auto& acc = model.accessors[accIdx];
-        const auto& bv = model.bufferViews[acc.bufferView];
-        return model.buffers[bv.buffer].data.data() + bv.byteOffset +
-               acc.byteOffset;
-      }
+  auto acc_to_ptr = [&](int accIdx) {
+    const auto& acc = model.accessors[accIdx];
+    const auto& bv = model.bufferViews[acc.bufferView];
+    return model.buffers[bv.buffer].data.data() + bv.byteOffset +
+           acc.byteOffset;
+  };
 
   // TODO: not sure if allocating by numNodes is worth it compare to
   // the reduction from overhead from unordered_map
-  std::vector<uint16_t>
-      jointNode2bone(numNodes, BONE_NO_PARENT);
+  std::vector<uint16_t> jointNode2bone(numNodes, BONE_NO_PARENT);
 
   for (size_t s = 0; s < model.skins.size(); ++s) {
-    const auto& gltfSkin = models.skins[s];
+    const auto& gltfSkin = model.skins[s];
     const uint32_t numBone = static_cast<uint32_t>(gltfSkin.joints.size());
 
     std::fill(jointNode2bone.begin(), jointNode2bone.end(), BONE_NO_PARENT);
@@ -242,7 +243,7 @@ void Scene::parse_animation(const tinygltf::Model& model) {
     skel.id = gltfSkin.name.empty() ? static_cast<uint32_t>(s)
                                     : string2hash(gltfSkin.name);
     skel.parentIndices.resize(numBone);
-    skel.pose.resize(numBone);
+    skel.boneLocal.resize(numBone);
     skel.invBindMats.resize(numBone, glm::mat4(1.0f));
 
     for (uint16_t b = 0; b < numBone; ++b) {
@@ -258,13 +259,13 @@ void Scene::parse_animation(const tinygltf::Model& model) {
           (parentNodeIdx < 0) ? BONE_NO_PARENT : jointNode2bone[parentNodeIdx];
 
       // translate GLTF to XEV coordinate system
-      Sim3& bindPose = skel.pose[b];
+      Sim3& bindPose = skel.boneLocal[b];
       if (boneNode.translation.size() == 3)
         bindPose.p = {boneNode.translation[0], -boneNode.translation[1],
                       -boneNode.translation[2]};
       if (boneNode.rotation.size() == 4)
-        bindPose.r = {boneNode.rotation[3], boneNode.rotation[0],
-                      -boneNode.rotation[1], -boneNode.rotation[2]};
+        bindPose.r = glm::quat(boneNode.rotation[3], boneNode.rotation[0],
+                               -boneNode.rotation[1], -boneNode.rotation[2]);
       if (boneNode.scale.size() == 3)
         bindPose.s = {boneNode.scale[0], boneNode.scale[1], boneNode.scale[2]};
     }
@@ -272,10 +273,10 @@ void Scene::parse_animation(const tinygltf::Model& model) {
     // parse skeleton's inverse bind matrices
     if (gltfSkin.inverseBindMatrices >= 0) {
       const auto* ibm = reinterpret_cast<const glm::mat4*>(
-          accessor_data(gltfSkin.inverseBindMatrices));
+          acc_to_ptr(gltfSkin.inverseBindMatrices));
       const glm::mat4 gltf2xev =
           glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, -1.0f, -1.0f));
-      for (uint32_t b = 0; b < numJoint; ++b)
+      for (uint32_t b = 0; b < numBone; ++b)
         skel.invBindMats[b] = gltf2xev * ibm[b] * gltf2xev;
     }
 
@@ -290,7 +291,6 @@ void Scene::parse_animation(const tinygltf::Model& model) {
 
     // action: skeleton animation data
     for (size_t i = 0; i < model.animations.size(); ++i) {
-
     }
   }
 }
@@ -394,103 +394,104 @@ void Scene::load_gltf(const FileSystem& fileSys,
 
   // parsing skeletons, actions, and puppets
   parse_animation(model);
-}
 
-// parsing geometry
-std::queue<std::pair<int, glm::mat4>> to_visit;
-for (const int& nidx : model.scenes[model.defaultScene].nodes) {
-  to_visit.push({nidx, glm::mat4(1.0f)});
-}
+  // parsing geometry
+  std::queue<std::pair<int, glm::mat4>> to_visit;
+  for (const int& nidx : model.scenes[model.defaultScene].nodes) {
+    to_visit.push({nidx, glm::mat4(1.0f)});
+  }
 
-bool cam_found = false;
-while (!to_visit.empty()) {
-  auto [node_idx, parent_mat] = to_visit.front();
-  to_visit.pop();
-  const tinygltf::Node& node = model.nodes[node_idx];
+  bool cam_found = false;
+  while (!to_visit.empty()) {
+    auto [node_idx, parent_mat] = to_visit.front();
+    to_visit.pop();
+    const tinygltf::Node& node = model.nodes[node_idx];
 
-  XEV_INFO("Node name: {}", node.name);
+    XEV_INFO("Node name: {}", node.name);
 
-  glm::mat4 local_mat(1.0f);
-  if (node.matrix.size() == 16) {
-    // glTF stores column-major, same as glm
-    local_mat = glm::make_mat4(node.matrix.data());
-  } else {
-    glm::vec3 pos{0.0f};
-    glm::quat rot{1.0f, 0.0f, 0.0f, 0.0f};
-    glm::vec3 scale{1.0f};
+    glm::mat4 local_mat(1.0f);
+    if (node.matrix.size() == 16) {
+      // glTF stores column-major, same as glm
+      local_mat = glm::make_mat4(node.matrix.data());
+    } else {
+      glm::vec3 pos{0.0f};
+      glm::quat rot{1.0f, 0.0f, 0.0f, 0.0f};
+      glm::vec3 scale{1.0f};
 
-    if (node.translation.size() == 3) {
-      // glTF RUB → RDF: negate Y and Z
-      pos = glm::vec3(node.translation[0], -node.translation[1],
-                      -node.translation[2]);
+      if (node.translation.size() == 3) {
+        // glTF RUB → RDF: negate Y and Z
+        pos = glm::vec3(node.translation[0], -node.translation[1],
+                        -node.translation[2]);
+      }
+      if (node.rotation.size() == 4) {
+        // glTF RUB → RDF: negate Y and Z of quaternion imaginary part
+        rot = glm::quat(node.rotation[3], node.rotation[0], -node.rotation[1],
+                        -node.rotation[2]);
+      }
+      if (node.scale.size() == 3) {
+        scale = glm::vec3(node.scale[0], node.scale[1], node.scale[2]);
+      }
+
+      glm::mat4 T = glm::translate(glm::mat4(1.0f), pos);
+      glm::mat4 R = glm::mat4_cast(rot);
+      glm::mat4 S = glm::scale(glm::mat4(1.0f), scale);
+      local_mat = T * R * S;
     }
-    if (node.rotation.size() == 4) {
-      // glTF RUB → RDF: negate Y and Z of quaternion imaginary part
-      rot = glm::quat(node.rotation[3], node.rotation[0], -node.rotation[1],
-                      -node.rotation[2]);
+
+    glm::mat4 abs_mat = parent_mat * local_mat;
+
+    // parse camera
+    if (node.camera != -1 && node.name == "cam.active") {
+      tinygltf::Camera camera = model.cameras[node.camera];
+      XEV_ASSERT(camera.type == "perspective");
+      // Extract position and rotation from the absolute matrix
+      glm::vec3 abs_pos = glm::vec3(abs_mat[3]);
+      glm::quat abs_rot = glm::quat_cast(abs_mat);
+      XEV_INFO("Camera yfov {}", camera.perspective.yfov);
+      float yfov_deg =
+          glm::degrees(static_cast<float>(camera.perspective.yfov));
+      active_cam = Camera(abs_rot, abs_pos, yfov_deg);
+      if (camera.perspective.aspectRatio > 0.0) {
+        active_cam.set_aspect(
+            static_cast<float>(camera.perspective.aspectRatio));
+      }
+      XEV_INFO("Camera zfar {}, znear {}", active_cam.far, active_cam.near);
+      cam_found = true;
     }
-    if (node.scale.size() == 3) {
-      scale = glm::vec3(node.scale[0], node.scale[1], node.scale[2]);
+
+    // parse geometries
+    if (node.mesh != -1) {
+      parse_mesh(meshes, model, node, abs_mat);
     }
 
-    glm::mat4 T = glm::translate(glm::mat4(1.0f), pos);
-    glm::mat4 R = glm::mat4_cast(rot);
-    glm::mat4 S = glm::scale(glm::mat4(1.0f), scale);
-    local_mat = T * R * S;
-  }
-
-  glm::mat4 abs_mat = parent_mat * local_mat;
-
-  // parse camera
-  if (node.camera != -1 && node.name == "cam.active") {
-    tinygltf::Camera camera = model.cameras[node.camera];
-    XEV_ASSERT(camera.type == "perspective");
-    // Extract position and rotation from the absolute matrix
-    glm::vec3 abs_pos = glm::vec3(abs_mat[3]);
-    glm::quat abs_rot = glm::quat_cast(abs_mat);
-    XEV_INFO("Camera yfov {}", camera.perspective.yfov);
-    float yfov_deg = glm::degrees(static_cast<float>(camera.perspective.yfov));
-    active_cam = Camera(abs_rot, abs_pos, yfov_deg);
-    if (camera.perspective.aspectRatio > 0.0) {
-      active_cam.set_aspect(static_cast<float>(camera.perspective.aspectRatio));
+    // parse light
+    if (node.light != -1) {
+      lights[node.light].position = glm::vec3(abs_mat[3]);
+      lights[node.light].direction = glm::normalize(glm::vec3(abs_mat[2]));
     }
-    XEV_INFO("Camera zfar {}, znear {}", active_cam.far, active_cam.near);
-    cam_found = true;
+
+    // parse functional points
+    bool is_empty = (node.mesh == -1 && node.camera == -1 && node.light == -1);
+    if (is_empty && !node.name.empty()) {
+      glm::vec3 loc = glm::vec3(abs_mat[3]);
+      FuncPoint fp{node.name, loc};
+      funcPoints.push_back(fp);
+      XEV_INFO("Found funcPoint {} at {} {} {}", node.name, loc[0], loc[1],
+               loc[2]);
+    }
+
+    for (const int& child : node.children) {
+      to_visit.push({child, abs_mat});
+    }
   }
 
-  // parse geometries
-  if (node.mesh != -1) {
-    parse_mesh(meshes, model, node, abs_mat);
-  }
-
-  // parse light
-  if (node.light != -1) {
-    lights[node.light].position = glm::vec3(abs_mat[3]);
-    lights[node.light].direction = glm::normalize(glm::vec3(abs_mat[2]));
-  }
-
-  // parse functional points
-  bool is_empty = (node.mesh == -1 && node.camera == -1 && node.light == -1);
-  if (is_empty && !node.name.empty()) {
-    glm::vec3 loc = glm::vec3(abs_mat[3]);
-    FuncPoint fp{node.name, loc};
-    funcPoints.push_back(fp);
-    XEV_INFO("Found funcPoint {} at {} {} {}", node.name, loc[0], loc[1],
-             loc[2]);
-  }
-
-  for (const int& child : node.children) {
-    to_visit.push({child, abs_mat});
+  // parse default cam
+  if (!cam_found) {
+    XEV_WARN("No active camera found! Creating default fly cam.");
+    active_cam = Camera();
+    active_cam.pos = glm::vec3(0.0f, 0.0f, -5.0f);
   }
 }
-
-// parse default cam
-if (!cam_found) {
-  XEV_WARN("No active camera found! Creating default fly cam.");
-  active_cam = Camera();
-  active_cam.pos = glm::vec3(0.0f, 0.0f, -5.0f);
-}
-}  // namespace xev
 
 uint64_t Scene::size_device() const {
   uint64_t total_size = 0;
@@ -515,13 +516,13 @@ void Scene::alloc(const ResourceManager& manager) {
   manager.alloc(bufScene);
 
   if (!lights.empty()) {
-    lights_device.size = sizeof(LightGPU) * lights.size();
-    manager.alloc(lights_device);
+    bufLights.size = sizeof(LightGPU) * lights.size();
+    manager.alloc(bufLights);
   }
 
   if (!materials.empty()) {
-    materials_device.size = sizeof(MaterialGPU) * materials.size();
-    manager.alloc(materials_device);
+    bufMaterials.size = sizeof(MaterialGPU) * materials.size();
+    manager.alloc(bufMaterials);
   }
 
   for (auto& tex : images) {
@@ -534,8 +535,8 @@ void Scene::alloc(const ResourceManager& manager) {
 
 void Scene::free(const ResourceManager& manager) {
   manager.free(bufScene);
-  manager.free(lights_device);
-  manager.free(materials_device);
+  manager.free(bufLights);
+  manager.free(bufMaterials);
 
   for (auto& tex : images) {
     if (tex.on_device()) manager.free(tex);
@@ -632,14 +633,14 @@ void Scene::upload_lights(const ResourceManager& manager,
     }
   }
 
-  lights_device.size = size;
+  bufLights.size = size;
   hot_exec.run([&](const VkCommandBuffer cmdbuf) {
     const VkBufferCopy reg = {
         .srcOffset = 0,
         .dstOffset = 0,
         .size = size,
     };
-    vkCmdCopyBuffer(cmdbuf, staging.buffer, lights_device.buffer, 1, &reg);
+    vkCmdCopyBuffer(cmdbuf, staging.buffer, bufLights.buffer, 1, &reg);
   });
 
   manager.free(staging);
@@ -677,14 +678,14 @@ void Scene::upload_materials(const ResourceManager& manager,
     }
   }
 
-  materials_device.size = size;
+  bufMaterials.size = size;
   hot_exec.run([&](const VkCommandBuffer cmdbuf) {
     const VkBufferCopy reg = {
         .srcOffset = 0,
         .dstOffset = 0,
         .size = size,
     };
-    vkCmdCopyBuffer(cmdbuf, staging.buffer, materials_device.buffer, 1, &reg);
+    vkCmdCopyBuffer(cmdbuf, staging.buffer, bufMaterials.buffer, 1, &reg);
   });
 
   manager.free(staging);
@@ -718,9 +719,9 @@ void Scene::upload(const ResourceManager& manager, const HotExec& hot_exec) {
   upload_materials(manager, hot_exec);
 
   scene_buffer.exposure = active_cam.exposure();
-  scene_buffer.light_buffer_address = lights_device.addr;
+  scene_buffer.light_buffer_address = bufLights.addr;
   scene_buffer.num_lights = lights.size();
-  scene_buffer.material_buffer_address = materials_device.addr;
+  scene_buffer.material_buffer_address = bufMaterials.addr;
   upload_scene(manager, hot_exec);
 }
 

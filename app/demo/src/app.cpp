@@ -44,7 +44,9 @@ App::App() {
   m_engine->init_pipeline_manager();
   m_engine->init_frame_context();
 
-  m_renderer3D = std::make_unique<xev::Renderer3D>(*m_engine->pipelineManager);
+  m_renderer3D = std::make_unique<xev::Renderer3D>(
+      *m_engine->pipelineManager, *m_engine->resourceManager,
+      m_engine->frameContext->get_num_frames());
 
   XEV_INFO("Loading Sponza...");
   std::filesystem::path scene_path = basePath / "assets/models/sponza.bin";
@@ -97,8 +99,7 @@ void App::handle_inputs() {
         m_running = false;
         break;
       case SDL_EVENT_KEY_DOWN:
-        if (e.key.key == SDLK_ESCAPE)
-          m_running = false;
+        if (e.key.key == SDLK_ESCAPE) m_running = false;
         if (e.key.key == SDLK_Q) {
           m_mouse_captured = !m_mouse_captured;
           SDL_SetWindowRelativeMouseMode(m_window->get_native(),
