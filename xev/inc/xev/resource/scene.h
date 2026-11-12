@@ -34,6 +34,9 @@ namespace xev {
 struct Backend;
 struct FileSystem;
 
+constexpr std::array<char, 4> XBSCENE_MAGIC = {'X', 'B', 'S', 'C'};
+constexpr uint32_t XBSCENE_VERSION = 1;
+
 struct Scene : public Resource {
   Scene();
   void destroy(const ResourceManager& manager);
@@ -43,6 +46,8 @@ struct Scene : public Resource {
                  uint32_t idxOffset_ = 0);
   void load_anim_metadata(const FileSystem& fileSys, std::string_view filepath);
   void save_bin(const std::filesystem::path& outFile);
+  void load_bin(const std::filesystem::path& inFile);
+
   void create_test_triangle();
 
   uint64_t size_device() const override;
@@ -93,6 +98,12 @@ struct Scene : public Resource {
 
   void bind(const GlobalDescriptorSet& desc_set);
   void bind(const GlobalDescriptorSet& desc_set, uint32_t startIdx);
+
+  constexpr static auto serialize(auto& archive, auto& self) {
+    return archive(self.active_cam, self.cameras, self.scene_buffer,
+                   self.meshes, self.images, self.lights, self.materials,
+                   self.funcPoints, self.puppets, self.actions, self.skeletons);
+  }
 
  private:
   void parse_mesh(std::vector<Mesh>& out_meshes,

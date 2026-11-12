@@ -1,3 +1,12 @@
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <string_view>
+
+#include <tiny_gltf.h>
+#include <glm/gtc/type_ptr.hpp>
+#include <nlohmann/json.hpp>
+
 #include <xev/animation/math.h>
 #include <xev/filesystem/fs.h>
 #include <xev/gameplay/funcpoint.h>
@@ -5,15 +14,8 @@
 #include <xev/resource/image.h>
 #include <xev/resource/scene.h>
 #include <xev/resource_manager.h>
+#include <xev/util/serialize.h>
 #include <xev/util/string_hash.h>
-
-#include <tiny_gltf.h>
-#include <filesystem>
-#include <fstream>
-#include <glm/gtc/type_ptr.hpp>
-#include <limits>
-#include <nlohmann/json.hpp>
-#include <string_view>
 
 namespace xev {
 
@@ -781,14 +783,29 @@ void Scene::destroy(const ResourceManager& manager) {
 }
 
 void Scene::save_bin(const std::filesystem::path& outFile) {
-  XEV_ASSERT(!std::filesystem::exists(outFile), "Writing to an existing file!");
-  std::ofstream out(outFile, std::ios::binary);
-  XEV_ASSERT(out.is_open());
+  auto [data, out] = zpp::bits::data_out();
+  out(XBSCENE_MAGIC, XBSCENE_VERSION, *this).or_throw();
 
-  out.write(reinterpret_cast<const char*>(&active_cam), sizeof(active_cam));
-  out.write(reinterpret_cast<const char*>(&scene_buffer), sizeof(scene_buffer));
-  for (auto& mesh : meshes)
-    mesh.write(out);
+  std::ofstream file(outFile, std::ios::binary | std::ios::trunc);
+  XEV_ASSERT(file.is_open(), "Failed to open output .xbscene file!");
+  file.write(reinterpret_cast<const char*>(data.data()), data.size());
+}
+
+void Scene::load_bin(const std::filesystem::path& inFile) {
+  std::ifstream file(inFile, std::ios::binary | std::ios::ate);
+  XEV_ASSERT(file.is_open(), "Failed to open input .xbscene file!");
+
+  std::vector<std::byte> data(static_cast<size_t>(file.tellg()));
+  file.seekg(0);
+  file.read(reinterpret_cast<char*>(data.data()), data.size());
+
+  std::array<char, 4> magic{};
+  uint32_t version = 0;
+  zpp::bits::in in{data};
+  in(magic, version).or_throw();
+  XEV_ASSERT(magic == XBSCENE_MAGIC && version == XBSCENE_VERSION,
+             "Invalid .xbscene header!");
+  in(*this).or_throw();
 }
 
 void Scene::load_anim_metadata(const FileSystem& fileSys,

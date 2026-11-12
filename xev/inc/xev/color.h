@@ -60,12 +60,10 @@ struct Color {
   Color() {
     if constexpr (std::same_as<T, uint8_t>) {
       r = g = b = 255;
-      if constexpr (N == 4)
-        a = 255;
+      if constexpr (N == 4) a = 255;
     } else {
       r = g = b = static_cast<T>(1.0);
-      if constexpr (N == 4)
-        a = static_cast<T>(1.0);
+      if constexpr (N == 4) a = static_cast<T>(1.0);
     }
   }
 
@@ -104,6 +102,13 @@ struct Color {
       else
         return Color(convert(r), convert(g), convert(b));
     }
+  }
+
+  constexpr static auto serialize(auto& archive, auto& self) {
+    if constexpr (N == 4)
+      return archive(self.r, self.g, self.b, self.a);
+    else
+      return archive(self.r, self.g, self.b);
   }
 };
 

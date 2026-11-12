@@ -64,6 +64,12 @@ struct Image : public Resource {
   void blit_from(const VkCommandBuffer& cmdbuf,
                  const Image& src,
                  const VkFilter& filter);
+
+  constexpr static auto serialize(auto& archive, auto& self) {
+    // TODO COMPRESS THIS!!!
+    return archive(self.width, self.height, self.format, self.flags,
+                   self.host_data);
+  }
 };
 
 }  // namespace xev

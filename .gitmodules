@@ -31,3 +31,6 @@
 [submodule "ext/nanobind"]
 	path = ext/nanobind
 	url = https://github.com/wjakob/nanobind.git
+[submodule "ext/zpp_bits"]
+	path = ext/zpp_bits
+	url = https://github.com/eyalz800/zpp_bits.git

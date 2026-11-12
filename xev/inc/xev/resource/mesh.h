@@ -6,13 +6,13 @@
 #include <string>
 #include <vector>
 
+#include <xev/frame_context.h>
 #include <xev/geometry/aabb.h>
 #include <xev/geometry/sphere.h>
 #include <xev/logger.h>
 #include <xev/resource/buffer.h>
 #include <xev/resource/buffer_array.h>
 #include <xev/resource/resource.h>
-#include <xev/frame_context.h>
 
 namespace xev {
 
@@ -55,7 +55,6 @@ struct Mesh : public Resource {
   void alloc(const ResourceManager& manager);
   void free(const ResourceManager& manager);
   void upload(const ResourceManager& manager, const HotExec& hot_exec);
-  void write(std::ofstream& out);
 
   void bind(const VkCommandBuffer& cmdbuf, VkDeviceAddress& address) const;
 
@@ -66,6 +65,13 @@ struct Mesh : public Resource {
   bool has_aabb() const { return m_has_aabb; }
   void get_aabb(AABB& aabb) const;
   void compute_aabb();
+
+  constexpr static auto serialize(auto& archive, auto& self) {
+    return archive(self.skinId, self.isVisible, self.m_name, self.m_model_mat,
+                   self.m_mat_id, self.m_faces, self.m_positions,
+                   self.m_normals, self.m_uvs, self.m_boneIndices,
+                   self.m_boneWeights);
+  }
 
   int skinId{-1};
   bool isVisible{true};

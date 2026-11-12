@@ -54,6 +54,13 @@ struct Camera {
   float shift_y = 0.0;
   float near = 0.01f;
   float far = 1000.0;
+
+  constexpr static auto serialize(auto& archive, auto& self) {
+    return archive(self.rot, self.pos, self.frustum, self.aperture,
+                   self.shutter_freq, self.iso, self.aspect, self.fovx_rad,
+                   self.fovy_rad, self.shift_x, self.shift_y, self.near,
+                   self.far);
+  }
 };
 
 }  // namespace xev
