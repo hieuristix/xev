@@ -36,7 +36,7 @@ struct Material : public Resource {
   void alloc(const ResourceManager& manager);
   void free(const ResourceManager& manager);
 
-  constexpr static auto serialize(auto& archive, auto& self) const {
+  constexpr static auto serialize(auto& archive, auto& self) {
     return archive(self.name, self.albedo, self.metal_coef, self.rough_coef,
                    self.emiss_coef, self.albedo_texid,
                    self.metallic_roughness_texid);
