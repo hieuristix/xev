@@ -41,14 +41,14 @@ void PipelineManager::create(RenderPipeline& pipe) {
   } else {
     blendAttachments = {
         .blendEnable = VK_TRUE,
-        .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
-                          VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
         .srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
         .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
         .colorBlendOp = VK_BLEND_OP_ADD,
         .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
         .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
         .alphaBlendOp = VK_BLEND_OP_ADD,
+        .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                          VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
     };
   }
 
@@ -89,8 +89,8 @@ void PipelineManager::create(RenderPipeline& pipe) {
   };
   VkPipelineMultisampleStateCreateInfo multisamplingState = {
       .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
-      .sampleShadingEnable = VK_FALSE,
       .rasterizationSamples = pipe.info.multisampleCount,
+      .sampleShadingEnable = VK_FALSE,
       .minSampleShading = 1.0f,
   };
   VkPipelineDepthStencilStateCreateInfo depthStencilState = {
