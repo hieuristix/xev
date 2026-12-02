@@ -13,6 +13,10 @@ struct Frustum {
   ~Frustum();
   bool contains(const Sphere& sphere) const;
 
+  constexpr static auto serialize(auto& archive, auto& self) {
+    return archive(self.m_corners, self.m_planes);
+  }
+
  private:
   // corner order in direction of +z, +y, +x (near to far, up to down, left to
   // right) For example: nul, nur, ndl, ndr, ...
