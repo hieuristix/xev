@@ -92,21 +92,53 @@ void TaskGraph::track_task(bool hasSideEffect,
   });
 }
 
-void TaskGraph::compile(
-    TaskGraph::OptimizationFlag flag = TaskGraph::OptimizationFlag::STANDARD) {
-  if (flag == TaskGraph::OptimizationFlag::NONE) return;
+void TaskGraph::backward_culling(const vector<CompileImage>& meta,
+                                 const vector<bool>& culled) {
+  for (const auto& t : m_tasks)
+    for (const auto& r : t.reads)
+      meta[r.id].refCount++;
 
-  for (uint32_t i = 0; i < m_tasks.size(); i++) {
-    auto& task = m_tasks[i];
+  for (size_t i = m_tasks.size(); i >= 0; --i) {
+    const auto& task = m_tasks[i];
+    bool keep = task.hasSideEffect;
+
     for (const auto& r : task.reads)
-      m_images[r.handle].refCount++;
-    for (const auto& w : task.writes) {
-      m_images[w.handle].producer = i;
-      if (m_images[w.handle].imported != nullptr) task.hasSideEffect = true;
+      if (r.flag == TaskResourceFlag::PRESENT) keep = true;
+
+    if (!keep) {
+      culled[i] = true;
+      for (const auto& r : t.reads)
+        if (meta[r.id].refCount > 0) meta[r.id].refCount--;
     }
   }
+}
 
-  for (uint32_t i = m_tasks.size() - 1
+void TaskGraph::compile(TaskGraph::OptimizationFlag flag) {
+  const uint32_t numTasks = static_cast<uint32_t>(m_tasks.size());
+  m_ops.clear();
+  m_ops.reserve(numTasks);
+
+  std::vector<CompileImage> meta(m_images.size());
+  for (size_t i = 0; i < m_images.size(); ++i) {
+    meta[i].state.layout = m_images[i].initLayout;
+  }
+  std::vector<bool> culled(numTasks, false);
+
+  // [STANDARD | ALL] step 1: backward culling
+  backward_culling(meta, culled);
+
+  // compute lastTask
+  for (uint32_t i = 0; i < numTasks; ++i) {
+    if (culled[i]) continue;
+
+    for (const auto& r : m_tasks[i].reads)
+      meta[r.id].lastTask = std::max(i, meta[r.id].lastTask);
+
+    for (const auto& w : m_tasks[i].writes)
+      meta[w.id].lastTask = std::max(i, meta[w.id].lastTask);
+  }
+
+
 }
 
 void TaskGraph::dispatch() {
