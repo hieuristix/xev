@@ -16,10 +16,6 @@ enum struct TaskResourceFlag : uint8_t {
   PRESENT,
 };
 
-enum struct OptimizationFlag : uint8_t {
-  STANDARD,
-};
-
 struct TaskResource {
   uint32_t id;
   TaskResourceFlag flag;
