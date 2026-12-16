@@ -6,6 +6,7 @@
 #include <xev/resource/buffer.h>
 #include <xev/resource/image.h>
 #include <xev/resource_manager.h>
+#include <xev/task_graph/task_graph.h>
 #include <xev/ui/font.h>
 
 namespace xev {
@@ -78,6 +79,19 @@ void Renderer2D::draw(VkCommandBuffer cmdbuf,
 
   prepare_transfer(cmdbuf, colorImage);
   m_drawInfos.clear();
+}
+
+void Renderer2D::draw(TaskGraph& tGraph,
+                      uint32_t targetImageId,
+                      const GlobalDescriptorSet& descSet,
+                      uint32_t width,
+                      uint32_t height) {
+  tGraph.track_task({},
+                    {{targetImageId, TaskResourceFlag::WRITE_COLOR_ATTACHMENT}},
+                    [this, &descSet, width, height](VkCommandBuffer cmdBuf) {
+                    descSet.bind(cmdBuf, m_pipelineRaster.layout);
+                    m_drawInfoBuffers[0].write(m_drawI);
+                    });
 }
 
 void Renderer2D::draw_text(const Font& font,
