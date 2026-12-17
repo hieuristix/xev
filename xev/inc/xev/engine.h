@@ -19,6 +19,10 @@ struct Physics;
 struct Network;
 
 struct Engine {
+ private:
+  std::unique_ptr<Device> m_device;
+
+ public:
   Engine();
   Engine(SDL_Window* window);
   ~Engine();
@@ -27,13 +31,13 @@ struct Engine {
   Engine(Engine&&);
   Engine& operator=(Engine&&);
 
-  std::unique_ptr<Swapchain> swapchain;
+  std::unique_ptr<FileSystem> fileSys;
   std::unique_ptr<ResourceManager> resourceManager;
+  std::unique_ptr<Swapchain> swapchain;
   std::unique_ptr<PipelineManager> pipelineManager;
   std::unique_ptr<GlobalDescriptorSet> globalDescriptorSet;
   std::unique_ptr<FrameContext> frameContext;
   std::unique_ptr<HotExec> hotExec;
-  std::unique_ptr<FileSystem> fileSys;
   std::unique_ptr<Physics> physics;
   std::unique_ptr<Network> network;
 
@@ -47,9 +51,6 @@ struct Engine {
   void init_physics();
   void init_network();
   void submit_and_show(VkCommandBuffer cmd, const Image& image);
-
- private:
-  std::unique_ptr<Device> m_device;
 };
 
 }  // namespace xev

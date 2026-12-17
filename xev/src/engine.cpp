@@ -172,7 +172,11 @@ void Engine::submit_and_show(VkCommandBuffer cmd, const Image& image) {
   frameContext->release_frame();
 }
 
-Engine::~Engine() = default;
+Engine::~Engine() {
+  if (m_device && m_device->device != VK_NULL_HANDLE) {
+    vkDeviceWaitIdle(m_device->device);
+  }
+}
 Engine::Engine(Engine&&) = default;
 Engine& Engine::operator=(Engine&&) = default;
 

@@ -108,51 +108,61 @@ void Game::handle_input(std::atomic<bool>& sceneReady) {
 
 void Game::render(std::atomic<bool>& sceneReady) {
   VkCommandBuffer cmdbuf = m_engine->frameContext->acquire_frame();
-  if (cmdbuf != VK_NULL_HANDLE) {
-    const xev::Image& output_color =
-        m_engine->frameContext->get_current_render_target();
+  if (cmdbuf == VK_NULL_HANDLE) return;
 
-    auto check_scene = [&] {
-      if (!m_scene->on_device() && sceneReady.load(std::memory_order_acquire)) {
-        m_scene->alloc(*m_engine->resourceManager);
-        m_scene->upload(*m_engine->resourceManager, *m_engine->hotExec);
-        m_scene->bind(*m_engine->globalDescriptorSet);
-        m_scene->active_cam.set_aspect(m_window->get_aspect());
-      }
-    };
+  const xev::Image& output_color =
+      m_engine->frameContext->get_current_render_target();
+  const xev::Image& output_depth =
+      m_engine->frameContext->get_current_render_depth();
 
-    switch (m_state) {
-      case GameState::Hauptmenu: {
-        check_scene();
-        m_gui->draw_hauptmenu(glm::vec2(m_mouseX, m_mouseY), m_isMouseDown,
-                              m_state, m_running, m_character);
-        break;
-      }
-      case GameState::Loading: {
-        check_scene();
-        if (!m_scene->on_device()) m_gui->draw_loading_screen();
-        break;
-      }
-      case GameState::Gameplay: {
-        const xev::Image& output_depth =
-            m_engine->frameContext->get_current_render_depth();
+  m_taskGraph.clear();
+  uint32_t colorId =
+      m_taskGraph.track_image(output_color, {0.1f, 0.1f, 0.1f, 1.0f});
+  uint32_t depthId = m_taskGraph.track_image(output_depth);
 
-        if (m_scene && m_scene->on_device()) {
-          m_renderer3D->draw(cmdbuf, output_color, output_depth,
-                             *m_engine->globalDescriptorSet, *m_scene,
-                             m_scene->active_cam, {0.1f, 0.1f, 0.1f, 1.0f});
-        }
-        m_gui->draw_gameplay();
-        break;
-      }
-    };
+  auto check_scene = [&] {
+    if (!m_scene->on_device() && sceneReady.load(std::memory_order_acquire)) {
+      m_scene->alloc(*m_engine->resourceManager);
+      m_scene->upload(*m_engine->resourceManager, *m_engine->hotExec);
+      m_scene->bind(*m_engine->globalDescriptorSet);
+      m_scene->active_cam.set_aspect(m_window->get_aspect());
+    }
+  };
 
-    bool shouldClear = (m_state != GameState::Gameplay);
-    m_renderer2D->draw(cmdbuf, output_color, *m_engine->globalDescriptorSet,
-                       m_engine->frameContext->get_current_index(),
-                       {0.1f, 0.1f, 0.1f, 1.0f}, shouldClear);
-    m_engine->submit_and_show(cmdbuf, output_color);
-  }
+  switch (m_state) {
+    case GameState::Hauptmenu: {
+      check_scene();
+      m_gui->draw_hauptmenu(glm::vec2(m_mouseX, m_mouseY), m_isMouseDown,
+                            m_state, m_running, m_character);
+      break;
+    }
+    case GameState::Loading: {
+      check_scene();
+      if (!m_scene->on_device()) m_gui->draw_loading_screen();
+      break;
+    }
+    case GameState::Gameplay: {
+      if (m_scene && m_scene->on_device()) {
+        m_renderer3D->draw(m_taskGraph, colorId, depthId,
+                           *m_engine->globalDescriptorSet, *m_scene,
+                           m_scene->active_cam, output_color.width,
+                           output_color.height,
+                           m_engine->frameContext->get_current_index());
+      }
+      m_gui->draw_gameplay();
+      break;
+    }
+  };
+
+  m_renderer2D->draw(m_taskGraph, colorId, *m_engine->globalDescriptorSet,
+                     output_color.width, output_color.height);
+  m_taskGraph.track_task({{colorId, xev::TaskResourceFlag::TRANSFER_SRC}}, {},
+                         nullptr, true);
+
+  m_taskGraph.compile(xev::TaskGraph::OptimizationFlag::ALL);
+  m_taskGraph.dispatch(cmdbuf);
+
+  m_engine->submit_and_show(cmdbuf, output_color);
 }
 
 void Game::update_network() {
