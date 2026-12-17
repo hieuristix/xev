@@ -4,6 +4,7 @@
 #include <memory>
 
 #include <xev/network/client.h>
+#include <xev/task_graph/task_graph.h>
 
 #include "controller.h"
 
@@ -62,6 +63,7 @@ struct Game {
   std::unique_ptr<xev::Engine> m_engine;
   std::unique_ptr<xev::Renderer3D> m_renderer3D;
   std::unique_ptr<xev::Renderer2D> m_renderer2D;
+  xev::TaskGraph m_taskGraph;
   std::unique_ptr<xev::Scene> m_scene;
   std::unique_ptr<xev::Font> m_font;
 

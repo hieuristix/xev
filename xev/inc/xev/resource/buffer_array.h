@@ -19,10 +19,9 @@ struct BufferArray : Resource {
               uint64_t slotSize_,
               VkBufferUsageFlags flags_,
               VmaMemoryUsage usage_)
-      : numBuffer(numBuffer_),
-        slotSize(slotSize_),
-        flags(flags_),
-        usage(usage_) {}
+      : flags(flags_), usage(usage_), numBuffer(numBuffer_) {
+    set_size(slotSize_);
+  }
 
   VkDeviceAddress addr{0};
   VkBuffer buffer{VK_NULL_HANDLE};

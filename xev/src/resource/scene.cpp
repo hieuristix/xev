@@ -463,7 +463,9 @@ void Scene::load_gltf(const FileSystem& fileSys,
 
     // parse geometries
     if (node.mesh != -1) {
-      parse_mesh(meshes, model, node, abs_mat);
+      // glTF 2.0 spec: ignore node transform on skinned meshes
+      glm::mat4 mesh_mat = (node.skin != -1) ? glm::mat4(1.0f) : abs_mat;
+      parse_mesh(meshes, model, node, mesh_mat);
     }
 
     // parse light
