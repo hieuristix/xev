@@ -6,8 +6,8 @@ Licensed under Apache 2.0
 Copyright © Nguyen Minh Hieu, 2026
 ```
 
-AI Usage Disclaimer: AI is strictly forbidden. All code are designed, written
-and maintained by Charlie.
+AI Usage Disclosure: AI is strictly used for research and debug.
+ALL code are designed and ultimately written and maintained by Minh Hieu "Charlie".
 
 1. Installation
 

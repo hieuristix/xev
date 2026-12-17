@@ -50,7 +50,9 @@ struct Mesh : public RenderPipeline {
             const Camera& camera,
             const std::vector<DrawInfo>& drawInfos,
             uint32_t width,
-            uint32_t height);
+            uint32_t height,
+            uint32_t currFrameIdx = 0,
+            bool useSkinned = false);
 };
 
 }  // namespace xev::pipe

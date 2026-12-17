@@ -1,12 +1,11 @@
 #include <xev/camera.h>
-#include <xev/color.h>
 #include <xev/global_descriptor_set.h>
 #include <xev/logger.h>
 #include <xev/pipeline/mesh.h>
 #include <xev/pipeline_manager.h>
 #include <xev/renderer3D.h>
-#include <xev/resource/image.h>
 #include <xev/resource/scene.h>
+#include <xev/task_graph/task_graph.h>
 
 namespace xev {
 
@@ -15,7 +14,7 @@ Renderer3D::Renderer3D(PipelineManager& pipelineManager,
                        uint32_t numFrameInFlight)
     : m_pipelineManager(pipelineManager), m_resourceManager(resourceManager) {
   m_pipeMesh.info.colorFormat = VK_FORMAT_R8G8B8A8_UNORM;
-  m_pipeMesh.info.depthFormat = VK_FORMAT_R8G8B8A8_UNORM;
+  m_pipeMesh.info.depthFormat = VK_FORMAT_D32_SFLOAT;
   m_pipeMesh.info.multisampleCount = VK_SAMPLE_COUNT_1_BIT;
   m_pipelineManager.create(m_pipeMesh);
   m_pipelineManager.create(m_pipeSkinning);
@@ -26,39 +25,6 @@ Renderer3D::~Renderer3D() {
   m_pipelineManager.destroy(m_pipeMesh);
   m_pipelineManager.destroy(m_pipeSkinning);
   m_resourceManager.free(m_bufArrBoneTransforms);
-}
-
-void Renderer3D::prepare_render(VkCommandBuffer& cmdbuf,
-                                const Image& colorImage,
-                                const Image& depthImage,
-                                const Color4<float> clearColor) {
-  VkRenderingAttachmentInfo colorAttachment = {
-      .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-      .imageView = colorImage.view,
-      .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-      .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-      .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-      .clearValue = {clearColor.r, clearColor.g, clearColor.b, clearColor.a},
-  };
-
-  VkRenderingAttachmentInfo depthAttachment = {
-      .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-      .imageView = depthImage.view,
-      .imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
-      .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-      .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
-      .clearValue = {.depthStencil = {1.0f, 0}},
-  };
-
-  VkRenderingInfo render_info = {
-      .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
-      .renderArea = {{0, 0}, {colorImage.width, colorImage.height}},
-      .layerCount = 1,
-      .colorAttachmentCount = 1,
-      .pColorAttachments = &colorAttachment,
-      .pDepthAttachment = &depthAttachment,
-  };
-  vkCmdBeginRendering(cmdbuf, &render_info);
 }
 
 void Renderer3D::wait_skinning(VkCommandBuffer cmdbuf) {
@@ -78,21 +44,21 @@ void Renderer3D::wait_skinning(VkCommandBuffer cmdbuf) {
   vkCmdPipelineBarrier2(cmdbuf, &info);
 }
 
-void Renderer3D::draw(VkCommandBuffer cmdbuf,
-                      const Image& colorImage,
-                      const Image& depthImage,
+void Renderer3D::draw(TaskGraph& tGraph,
+                      uint32_t colorImageId,
+                      uint32_t depthImageId,
                       const GlobalDescriptorSet& desc_set,
                       const Scene& scene,
                       const Camera& camera,
-                      const Color4<float>& clearColor,
+                      uint32_t width,
+                      uint32_t height,
                       const uint32_t currFrameIdx) {
-  XEV_ASSERT(scene.on_device() && colorImage.on_device() &&
-             depthImage.on_device());
+  XEV_ASSERT(scene.on_device());
 
   m_meshInfos.clear();
   m_skinningInfos.clear();
 
-  bool isAnimated = m_numBones[currFrameIdx] == 0;
+  bool hasBones = m_numBones[currFrameIdx] > 0;
 
   for (uint32_t i = 0; i < scene.meshes.size(); ++i) {
     const auto& mesh = scene.meshes[i];
@@ -104,7 +70,7 @@ void Renderer3D::draw(VkCommandBuffer cmdbuf,
         .materialId = mesh.get_material_id(),
     });
 
-    if (isAnimated || !mesh.is_skinned()) continue;
+    if (!hasBones || !mesh.is_skinned()) continue;
 
     m_skinningInfos.push_back({
         .boneTransforms = m_bufArrBoneTransforms.get_addr(currFrameIdx),
@@ -118,17 +84,27 @@ void Renderer3D::draw(VkCommandBuffer cmdbuf,
   }
 
   if (!m_skinningInfos.empty()) {
-    dispatch_skinning(cmdbuf);
-    wait_skinning(cmdbuf);
+    tGraph.track_task(
+        {}, {},
+        [this](VkCommandBuffer cmdbuf) {
+          dispatch_skinning(cmdbuf);
+          wait_skinning(cmdbuf);
+        },
+        true);
   }
 
-  desc_set.bind(cmdbuf, m_pipeMesh.layout);
-  prepare_attachments(cmdbuf, colorImage, depthImage);
-  prepare_render(cmdbuf, colorImage, depthImage, clearColor);
-  draw_mesh(cmdbuf, scene, camera, colorImage.width, colorImage.height,
-            currFrameIdx, isAnimated);
-
-  prepare_transfer(cmdbuf, colorImage);
+  tGraph.track_task(
+      {},
+      {
+          {colorImageId, TaskResourceFlag::WRITE_COLOR_ATTACHMENT},
+          {depthImageId, TaskResourceFlag::WRITE_DEPTH_ATTACHMENT},
+      },
+      [this, &desc_set, &scene, &camera, width, height, currFrameIdx,
+       hasBones](VkCommandBuffer cmdbuf) {
+        desc_set.bind(cmdbuf, m_pipeMesh.layout);
+        m_pipeMesh.draw(cmdbuf, scene, camera, m_meshInfos, width, height,
+                        currFrameIdx, hasBones);
+      });
 }
 
 void Renderer3D::upload_skinning(uint32_t currFrameIdx,
@@ -144,17 +120,6 @@ void Renderer3D::upload_skinning(uint32_t currFrameIdx,
 
 void Renderer3D::dispatch_skinning(VkCommandBuffer cmdbuf) {
   m_pipeSkinning.dispatch(cmdbuf, m_skinningInfos);
-}
-
-void Renderer3D::draw_mesh(VkCommandBuffer cmdbuf,
-                           const Scene& scene,
-                           const Camera& camera,
-                           const uint32_t width,
-                           const uint32_t height,
-                           const uint32_t currFrameIdx,
-                           const bool isAnimated) {
-  m_pipeMesh.draw(cmdbuf, scene, camera, m_meshInfos, width, height);
-  vkCmdEndRendering(cmdbuf);
 }
 
 }  // namespace xev

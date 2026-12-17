@@ -24,7 +24,7 @@ void LooseMount::index() {
            std::filesystem::directory_options::follow_directory_symlink)) {
       if (entry.is_regular_file()) {
         std::string relPath =
-            std::filesystem::relative(entry.path(), rootPath).generic_string();
+            entry.path().lexically_relative(rootPath).generic_string();
         directive[relPath] =
             0;  // directive value doesn't matter in loose files.
       }
