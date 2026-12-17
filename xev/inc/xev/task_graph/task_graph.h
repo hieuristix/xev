@@ -32,14 +32,13 @@ struct TaskGraph {
   };
 
   struct Image {
-    const Image* image{nullptr};
+    const xev::Image* image{nullptr};
     Color4<float> clearColor{};
     bool shouldClear{true};
     VkImageLayout initLayout{VK_IMAGE_LAYOUT_UNDEFINED};
   };
 
   struct Task {
-    bool isRendering{true};
     bool hasSideEffect{false};
     std::vector<TaskResource> reads;
     std::vector<TaskResource> writes;
@@ -59,22 +58,25 @@ struct TaskGraph {
   // IMPORTANT: for a valid task graph, please track all the images
   // before tracking any pass that depends on those images.
   uint32_t track_image(
-      const Image& img,
+      const xev::Image& img,
       Color4<float> clearColor = {0.0, 0.0, 0.0, 1.0},
       bool shouldClear = true,
-      VkImageLayout initialLayout = VK_IMAGE_LAYOUT_UNDEFINED);
+      VkImageLayout initLayout = VK_IMAGE_LAYOUT_UNDEFINED);
 
   // Track a render / compute pass with its resources
-  void track_task(std::vector<TaskResource> resource);
+  void track_task(std::vector<TaskResource> reads,
+                  std::vector<TaskResource> writes,
+                  std::function<void(VkCommandBuffer)> dispatch,
+                  bool hasSideEffect = false);
 
   // Reset all tracking of resources and passes
   void clear();
 
   // Optimize the graph,
-  void compile();
+  void compile(OptimizationFlag flag = OptimizationFlag::STANDARD);
 
   // Run the final graph
-  void dispatch();
+  void dispatch(VkCommandBuffer cmdbuf) const;
 
  private:
   std::vector<Image> m_images;
