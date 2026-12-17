@@ -36,62 +36,23 @@ Renderer2D::~Renderer2D() {
   }
 }
 
-void Renderer2D::begin_render(VkCommandBuffer cmdbuf,
-                              const Image& colorImage,
-                              const Color4<float>& clearColor,
-                              const bool clear) {
-  VkRenderingAttachmentInfo color_attachment = {
-      .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-      .imageView = colorImage.view,
-      .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-      .loadOp =
-          clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
-      .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-      .clearValue = {clearColor.r, clearColor.g, clearColor.b, clearColor.a},
-  };
-  VkRenderingInfo info = {
-      .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
-      .renderArea = {{0, 0}, {colorImage.width, colorImage.height}},
-      .layerCount = 1,
-      .colorAttachmentCount = 1,
-      .pColorAttachments = &color_attachment,
-  };
-  vkCmdBeginRendering(cmdbuf, &info);
-}
-
-void Renderer2D::draw(VkCommandBuffer cmdbuf,
-                      const Image& colorImage,
-                      const GlobalDescriptorSet& descSet,
-                      uint32_t currFrameIdx,
-                      const Color4<float>& clearColor,
-                      const bool clear) {
-  XEV_ASSERT(colorImage.on_device());
-
-  descSet.bind(cmdbuf, m_pipelineRaster.layout);
-  prepare_attachments(cmdbuf, colorImage);
-
-  m_drawInfoBuffers[0].write(m_drawInfos.data(),
-                             m_drawInfos.size() * sizeof(m_drawInfos[0]));
-  begin_render(cmdbuf, colorImage, clearColor, clear);
-  m_pipelineRaster.draw(cmdbuf, m_drawInfoBuffers[0].addr, m_drawInfos.size(),
-                        colorImage.width, colorImage.height);
-  vkCmdEndRendering(cmdbuf);
-
-  prepare_transfer(cmdbuf, colorImage);
-  m_drawInfos.clear();
-}
-
 void Renderer2D::draw(TaskGraph& tGraph,
                       uint32_t targetImageId,
                       const GlobalDescriptorSet& descSet,
                       uint32_t width,
                       uint32_t height) {
-  tGraph.track_task({},
-                    {{targetImageId, TaskResourceFlag::WRITE_COLOR_ATTACHMENT}},
-                    [this, &descSet, width, height](VkCommandBuffer cmdBuf) {
-                    descSet.bind(cmdBuf, m_pipelineRaster.layout);
-                    m_drawInfoBuffers[0].write(m_drawI);
-                    });
+  if (m_drawInfos.empty()) return;
+
+  tGraph.track_task(
+      {}, {{targetImageId, TaskResourceFlag::WRITE_COLOR_ATTACHMENT}},
+      [this, &descSet, width, height](VkCommandBuffer cmdBuf) {
+        descSet.bind(cmdBuf, m_pipelineRaster.layout);
+        m_drawInfoBuffers[0].write(m_drawInfos.data(),
+                                   m_drawInfos.size() * sizeof(m_drawInfos[0]));
+        m_pipelineRaster.draw(cmdBuf, m_drawInfoBuffers[0].addr,
+                              m_drawInfos.size(), width, height);
+        m_drawInfos.clear();
+      });
 }
 
 void Renderer2D::draw_text(const Font& font,
