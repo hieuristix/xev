@@ -92,8 +92,8 @@ void TaskGraph::track_task(bool hasSideEffect,
   });
 }
 
-void TaskGraph::backward_culling(const vector<CompileImage>& meta,
-                                 const vector<bool>& culled) {
+void backward_culling(const vector<CompileImage>& meta,
+                      const vector<bool>& culled) {
   for (const auto& t : m_tasks)
     for (const auto& r : t.reads)
       meta[r.id].refCount++;
@@ -111,6 +111,36 @@ void TaskGraph::backward_culling(const vector<CompileImage>& meta,
         if (meta[r.id].refCount > 0) meta[r.id].refCount--;
     }
   }
+}
+
+void record_barrier(const TaskResource& res,
+                    const vector<TaskGraph::Image>& images,
+                    const vector<CompileImage>& meta,
+                    std::vector<VkImageMemoryBarrier2>& barriers) {
+  auto m = meta[res.id];
+  const ResourceState& target = TARGET_STATES[static_cast<size_t>(res.flag)];
+  if (target.layout == VK_IMAGE_LAYOUT_UNDEFINED) return;
+
+  const bool hadWrite = (m.state.access & WRITE_ACCESS_MASK) != 0;
+  if (m.state.layout != target || hadWrite) {
+    VkImageAspectFlags aspect =
+        (res.flag == TaskResourceFlag::WRITE_DEPTH_ATTACHMENT)
+            ? VK_IMAGE_ASPECT_DEPTH_BIT
+            : VK_IMAGE_ASPECT_COLOR_BIT;
+
+    barriers.push_back(VkImageMemoryBarrier2{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+        .srcStageMask = m.state.stage,
+        .srcAccessMask = m.state.access,
+        .dstStageMask = target.stage,
+        .dstAccessMask = target.access,
+        .oldLayout = m.state.layout,
+        .newLayout = target.layout,
+        .image = images[res.id].image->image,
+        .subresourceRange = {aspect, 0, 1, 0, 1},
+    });
+  }
+  m.state = target;
 }
 
 void TaskGraph::compile(TaskGraph::OptimizationFlag flag) {
@@ -138,7 +168,93 @@ void TaskGraph::compile(TaskGraph::OptimizationFlag flag) {
       meta[w.id].lastTask = std::max(i, meta[w.id].lastTask);
   }
 
+  // build the final op for dispatch
+  uint32_t prevOpIdx = INVALID_ID;
+  uint32_t prevColor = INVALID_ID;
+  uint32_t prevDepth = INVALID_ID;
 
+  for (uint32_t i = 0; i < numTasks; ++i) {
+    if (culled[i]) continue;
+    const auto& task = m_tasks[i];
+    Op op{.taskIdx = i};
+
+    uint32_t colorId = INVALID_ID;
+    uint32_t depthId = INVALID_ID;
+    for (const auto& w : task.writes) {
+      if (w.flag == TaskResourceFlag::WRITE_COLOR_ATTACHMENT) colorId = w.id;
+      if (w.flag == TaskResourceFlag::WRITE_DEPTH_ATTACHMENT) depthId = w.id;
+    }
+    const bool isRendering = (colorId != INVALID_ID || depthId != INVALID_ID);
+
+    for (const auto& r : reads)
+      record_barrier(res, m_images, meta, op.barriers);
+
+    const VkAttachmentStoreOp depthStoreOp =
+        (flag == OptimizationFlag::ALL && depthId != INVALID_ID &&
+         i == meta[depthId].lastTask)
+            ? VK_ATTACHMENT_STORE_OP_DONT_CARE
+            : VK_ATTACHMENT_STORE_OP_STORE;
+
+    const bool canMerge = (flag == OptimizationFlag::ALL) && isRaster &&
+                          (prevOpIdx != INVALID_ID) && op.barriers.empty() &&
+                          (colorId == prevColor) && (depthId == prevDepth);
+
+    if (canMerge) {
+      m_ops.back().endRendering = false;
+      op.endRendering = true;
+      if (depthId != INVALID_ID)
+        m_ops[prevOpIdx].depthAtt.storeOp = depthStoreOp;
+    } else {
+      for (const auto& w : task.writes)
+        record_barrier(res, m_images, meta, op.barriers);
+
+      if (colorId != INVALID_ID) {
+        const auto& im = m_images[colorId];
+        const auto& cc = im.clearColor;
+
+        op.colorAtt = {
+            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+            .imageView = im.image->view,
+            .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .loadOp = meta[colorId].written
+                          ? VK_ATTACHMENT_LOAD_OP_LOAD
+                          : (im.shouldClear ? VK_ATTACHMENT_LOAD_OP_CLEAR
+                                            : VK_ATTACHMENT_LOAD_OP_DONT_CARE),
+            .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+            .clearValue = {.color = {{cc.r, cc.g, cc.b, cc.a}}},
+        };
+        op.extent = {im.image->width, im.image->height};
+      }
+
+      if (depthId != INVALID_ID) {
+        const auto& im = m_images[depthId];
+        op.depthAtt = {
+            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+            .imageView = node.image->view,
+            .imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+            .loadOp =
+                meta[depthId].written
+                    ? VK_ATTACHMENT_LOAD_OP_LOAD
+                    : (node.shouldClear ? VK_ATTACHMENT_LOAD_OP_CLEAR
+                                        : VK_ATTACHMENT_LOAD_OP_DONT_CARE),
+            .storeOp = depthStoreOp,
+            .clearValue = {.depthStencil = {1.0f, 0}},
+        };
+        if (op.extent.width == 0) {
+          op.extent = {node.image->width, node.image->height};
+        }
+      }
+
+      op.endRendering = isRendering;
+      prevOpIdx = isRaster ? static_cast<uint32_t>(m_ops.size()) : INVALID_ID;
+      prevColor = isRaster ? colorId : INVALID_ID;
+      prevDepth = isRaster ? depthId : INVALID_ID;
+    }
+
+    for (const auto& w : task.writes)
+      meta[w.id].written = true;
+    m_ops.push_back(std::move(op));
+  }
 }
 
 void TaskGraph::dispatch() {

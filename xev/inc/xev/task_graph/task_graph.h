@@ -39,7 +39,7 @@ struct TaskGraph {
   };
 
   struct Task {
-    bool isNotRendering{false};
+    bool isRendering{true};
     bool hasSideEffect{false};
     std::vector<TaskResource> reads;
     std::vector<TaskResource> writes;
