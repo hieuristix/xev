@@ -257,8 +257,38 @@ void TaskGraph::compile(TaskGraph::OptimizationFlag flag) {
   }
 }
 
-void TaskGraph::dispatch() {
-  ;
+void TaskGraph::dispatch(VkCommandBuffer cmdbuf) {
+  for (const auto& op : m_ops) {
+    if (!op.barriers.empty()) {
+      VkDependencyInfo dep = {
+        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+        .imageMemoryBarrierCount = static_cast<uint32_t>(op.barriers.size());
+        .pImageMemoryBarriers = op.barriers.data(),
+      };
+
+      vkCmdPipelineBarriers2(cmdbuf, &dep);
+    }
+
+    const bool hasColor = op.colorAtt.imageView != VK_NULL_HANDLE;
+    const bool hasDepth = op.depthAtt.imageView != VK_NULL_HANDLE;
+    if (hasColor || hasDepth) {
+      VkRenderingInfo info = {
+          .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+          .renderArea = {{0, 0}, op.extent},
+          .layerCount = 1,
+          .colorAttachmentCount = hasColor ? 1u : 0u,
+          .pColorAttachments = hasColor ? &op.colorAtt : nullptr,
+          .pDepthAttachment = hasDepth ? &op.depthAtt : nullptr,
+      };
+      vkCmdBeginRendering(cmdBuf, &info);
+    }
+
+    if (m_tasks[op.taskIdx].dispatch) {
+      m_tasks[op.taskIdx].dispatch(cmdBuf);
+    }
+
+    if (op.endRendering) vkCmdEndRendering(cmdbuf);
+  }
 }
 
 }  // namespace xev
