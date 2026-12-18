@@ -1,9 +1,12 @@
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
 #include <string>
 
+#include <xev/animation/math.h>
 #include <xev/camera.h>
+#include <xev/renderer3D.h>
 #include <xev/resource/scene.h>
 
 #include "character.h"
@@ -21,6 +24,7 @@ void init(entt::registry& registry,
   registry.emplace<com::Player>(player);
   registry.emplace<com::Transform>(player);
   registry.emplace<com::Movement>(player);
+  registry.emplace<com::Animation>(player);
 
   map = registry.create();
   registry.emplace<com::Transform>(map);
@@ -40,10 +44,8 @@ void init(entt::registry& registry,
       continue;
     }
 
-    bool isMap = name.rfind("ground", 0) == 0 ||
-                 name.rfind("Plane", 0) == 0 ||
-                 name.rfind("map", 0) == 0 ||
-                 name.rfind("Grid", 0) == 0;
+    bool isMap = name.rfind("ground", 0) == 0 || name.rfind("Plane", 0) == 0 ||
+                 name.rfind("map", 0) == 0 || name.rfind("Grid", 0) == 0;
 
     auto e = registry.create();
     if (!isMap) {
@@ -81,6 +83,54 @@ void transform(entt::registry& registry) {
   for (auto [entity, t] : view.each()) {
     t.world_mat =
         glm::translate(glm::mat4(1.0f), t.pos) * glm::mat4_cast(t.rot);
+  }
+}
+
+void animation(entt::registry& registry,
+               const xev::Scene& scene,
+               xev::Renderer3D& renderer3D,
+               uint32_t frameIdx,
+               float dt) {
+  if (scene.skeletons.empty()) return;
+
+  auto view = registry.view<com::Animation, com::Movement>();
+  for (auto [entity, anim, movement] : view.each()) {
+    if (anim.skelIdx >= scene.skeletons.size()) continue;
+    const auto& skel = scene.skeletons[anim.skelIdx];
+    const size_t numBones = skel.parentIndices.size();
+    if (numBones == 0) continue;
+
+    const bool isMoving = glm::length(movement.velocity) > 0.001f;
+    if (isMoving) {
+      if (anim.state != com::AnimState::RUNNING) {
+        anim.state = com::AnimState::RUNNING;
+        anim.time = 0.0f;
+      }
+    } else if (anim.state == com::AnimState::RUNNING) {
+      anim.state = com::AnimState::IDLE;
+      anim.time = 0.0f;
+    }
+
+    anim.samplePose.resize(numBones);
+    anim.modelMats.resize(numBones);
+    anim.skinningMats.resize(numBones);
+
+    if (anim.state == com::AnimState::RUNNING && scene.actions.size() > 1) {
+      anim.time += dt;
+      scene.actions[1].sample(anim.time, anim.samplePose);
+    } else if (anim.state == com::AnimState::DANCING &&
+               scene.actions.size() > 2) {
+      anim.time += dt;
+      scene.actions[2].sample(anim.time, anim.samplePose);
+    } else {
+      std::copy(skel.boneLocal.begin(), skel.boneLocal.end(),
+                anim.samplePose.begin());
+    }
+
+    xev::forward_kinematics(anim.samplePose, skel.parentIndices,
+                            skel.invBindMats, anim.modelMats, anim.skinningMats,
+                            skel.rootTransform);
+    renderer3D.upload_skinning(frameIdx, anim.skinningMats);
   }
 }
 

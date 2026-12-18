@@ -22,9 +22,6 @@
 [submodule "ext/valvesockets"]
 	path = ext/valvesockets
 	url = https://github.com/valvesoftware/gamenetworkingsockets
-[submodule "ext/jolt"]
-	path = ext/jolt
-	url = https://github.com/jrouwe/JoltPhysics.git
 [submodule "ext/entt"]
 	path = ext/entt
 	url = https://github.com/skypjack/entt.git
@@ -34,3 +31,6 @@
 [submodule "ext/zpp_bits"]
 	path = ext/zpp_bits
 	url = https://github.com/eyalz800/zpp_bits.git
+[submodule "ext/box3d"]
+	path = ext/box3d
+	url = https://github.com/erincatto/box3d.git

@@ -95,6 +95,12 @@ void Game::handle_input(std::atomic<bool>& sceneReady) {
         SDL_SetWindowRelativeMouseMode(m_window->get_native(),
                                        m_isMouseCaptured);
       }
+      if (event.key.key == SDLK_2 && m_state == GameState::Gameplay &&
+          m_registry.valid(m_player)) {
+        auto& anim = m_registry.get<ecs::com::Animation>(m_player);
+        anim.state = ecs::com::AnimState::DANCING;
+        anim.time = 0.0f;
+      }
     }
     if (event.type == SDL_EVENT_MOUSE_MOTION && m_isMouseCaptured) {
       m_mouseRelX += event.motion.xrel;
@@ -140,10 +146,13 @@ void Game::render(std::atomic<bool>& sceneReady) {
     }
     case GameState::Gameplay: {
       if (m_scene && m_scene->on_device()) {
-        m_renderer3D->draw(
-            m_taskGraph, colorId, depthId, *m_engine->globalDescriptorSet,
-            *m_scene, m_scene->active_cam, output_color.width,
-            output_color.height, m_engine->frameContext->get_current_index());
+        const uint32_t frameIdx = m_engine->frameContext->get_current_index();
+        ecs::sys::animation(m_registry, *m_scene, *m_renderer3D, frameIdx,
+                            m_dt);
+        m_renderer3D->draw(m_taskGraph, colorId, depthId,
+                           *m_engine->globalDescriptorSet, *m_scene,
+                           m_scene->active_cam, output_color.width,
+                           output_color.height, frameIdx);
       }
       m_gui->draw_gameplay();
       break;

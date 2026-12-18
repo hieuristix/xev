@@ -27,7 +27,7 @@ void Controller::update(float dt,
   glm::vec3 camRight =
       glm::normalize(glm::vec3(camForward.z, 0.0f, -camForward.x));
 
-  // 2. Camera-Relative Movement (Souls-like WASD)
+  // character movement
   glm::vec3 moveDir{0.0f};
   if (keys[SDL_SCANCODE_W]) moveDir += camForward;
   if (keys[SDL_SCANCODE_S]) moveDir -= camForward;
@@ -47,7 +47,6 @@ void Controller::update(float dt,
     player_movement.velocity = glm::vec3(0.0f);
   }
 
-  // 3. Position Camera on a sphere behind the player's head target
   glm::vec3 target = player_transform.pos + m_targetOffset;
   glm::vec3 offset = glm::vec3(-sin(m_yaw) * cos(m_pitch), sin(m_pitch),
                                -cos(m_yaw) * cos(m_pitch)) *
@@ -55,7 +54,7 @@ void Controller::update(float dt,
 
   camera.pos = target + offset;
 
-  // 4. Look at target with RDF up-vector (0, -1, 0)
+  // camera movement
   glm::vec3 f = glm::normalize(target - camera.pos);
   glm::vec3 r = glm::normalize(glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), f));
   glm::vec3 d = glm::cross(f, r);
