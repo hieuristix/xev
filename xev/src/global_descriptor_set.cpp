@@ -1,9 +1,11 @@
+#include <xev/private/device.h>
 #include <xev/global_descriptor_set.h>
 #include <xev/logger.h>
 
 namespace xev {
 
-GlobalDescriptorSet::GlobalDescriptorSet(VkDevice device) : m_device(device) {
+GlobalDescriptorSet::GlobalDescriptorSet(const Device& device)
+    : m_device(device.device) {
   VkResult res_;
 
   free_textures_l1.fill(0);

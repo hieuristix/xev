@@ -1,18 +1,19 @@
+#include <xev/private/device.h>
 #include <xev/hot_exec.h>
 #include <xev/logger.h>
 #include <cstdint>
 
 namespace xev {
 
-HotExec::HotExec(VkDevice device, VkQueue graphics_queue, uint32_t graphics_idx)
-    : m_device(device), m_queue(graphics_queue), m_family_idx(graphics_idx) {
+HotExec::HotExec(const Device& device)
+    : m_device(device.device), m_queue(device.graphics_queue) {
   VkResult res_;
 
   {  // command pool
     VkCommandPoolCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
         .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
-        .queueFamilyIndex = m_family_idx,
+        .queueFamilyIndex = device.queue_family.graphics.value().idx,
     };
     res_ = vkCreateCommandPool(m_device, &info, nullptr, &m_pool);
     XEV_ASSERT_VK(res_, "Failed to create frame command pool");

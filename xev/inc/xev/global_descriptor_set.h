@@ -6,10 +6,10 @@
 
 namespace xev {
 
-struct Backend;
+struct Device;
 
 struct GlobalDescriptorSet {
-  GlobalDescriptorSet(VkDevice device);
+  GlobalDescriptorSet(const Device& device);
   ~GlobalDescriptorSet();
   static const uint32_t MAX_TEXTURE = 2 << 14;
   static const uint32_t MAX_SAMPLER = 2 << 5;

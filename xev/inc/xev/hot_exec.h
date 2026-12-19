@@ -4,8 +4,10 @@
 
 namespace xev {
 
+struct Device;
+
 struct HotExec {
-  HotExec(VkDevice device, VkQueue graphics_queue, uint32_t graphics_idx);
+  HotExec(const Device& device);
   ~HotExec();
 
   HotExec(const HotExec&) = delete;
@@ -19,7 +21,6 @@ struct HotExec {
   VkDevice m_device;
   VkQueue m_queue;
   VkFence m_fence;
-  uint32_t m_family_idx;
 
   VkCommandPool m_pool;
   VkCommandBuffer m_cmdbuf;

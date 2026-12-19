@@ -1,16 +1,16 @@
+#include <xev/private/device.h>
 #include <xev/frame_context.h>
 #include <xev/resource_manager.h>
 #include <xev/logger.h>
 
 namespace xev {
 
-FrameContext::FrameContext(VkDevice device,
-                           uint32_t graphics_family_idx,
+FrameContext::FrameContext(const Device& device,
                            const ResourceManager& manager,
                            uint32_t width_,
                            uint32_t height_)
-    : m_device(device),
-      m_family_idx(graphics_family_idx),
+    : m_device(device.device),
+      m_family_idx(device.queue_family.graphics.value().idx),
       m_manager(manager),
       width(width_),
       height(height_),

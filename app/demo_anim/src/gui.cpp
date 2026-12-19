@@ -24,9 +24,7 @@ void GUI::draw_hauptmenu(glm::vec2 mousePos,
                   .sizing = {.type = xev::ui::SizingType::Grow},
                   .padding = xev::Bound2(20.0f, 10.0f),
               },
-              [&] {
-                state = GameState::Loading;
-              },
+              [&] { state = GameState::Loading; },
               [&](xev::ui::Element& el) { el.color = btnColor2; });
           layout.button(
               "> Quit", 1.0f, btnColor,
@@ -60,8 +58,6 @@ void GUI::draw_gameplay() {
                       .padding = xev::Bound2(20.0f),
                       .gap = 20.0f},
         },
-        [&] {
-          layout.text("Demo Anim (Single Player)", 1.0f);
-        });
+        [&] { layout.text("Demo Anim (Single Player)", 1.0f); });
   });
 }

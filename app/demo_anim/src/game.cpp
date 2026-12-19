@@ -57,6 +57,10 @@ Game::Game() : m_running(true) {
 
   m_font->bind(*m_engine->globalDescriptorSet, 0);
 
+  m_imgui =
+      std::make_unique<xev::Imgui>(*m_engine->device, m_window->get_native(),
+                                   m_engine->frameContext->get_num_frames());
+
   m_gui = std::make_unique<GUI>(static_cast<float>(m_window->width()),
                                 static_cast<float>(m_window->height()),
                                 *m_renderer2D, *m_font);

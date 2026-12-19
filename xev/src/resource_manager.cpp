@@ -1,4 +1,5 @@
 #include <stb_image.h>
+#include <xev/private/device.h>
 #include <xev/filesystem/fs.h>
 #include <xev/hot_exec.h>
 #include <xev/logger.h>
@@ -10,29 +11,24 @@
 
 namespace xev {
 
-ResourceManager::ResourceManager(VkInstance instance,
-                                 VkPhysicalDevice physical_device,
-                                 VkDevice device,
-                                 const FileSystem& fileSys)
-    : m_device(device), m_fileSys(fileSys) {
-  init_allocator(instance, physical_device, device);
+ResourceManager::ResourceManager(const Device& device)
+    : m_device(device.device) {
+  init_allocator(device);
 }
 
 ResourceManager::~ResourceManager() {
   if (m_allocator != nullptr) vmaDestroyAllocator(m_allocator);
 }
 
-void ResourceManager::init_allocator(VkInstance instance,
-                                     VkPhysicalDevice physical_device,
-                                     VkDevice device) {
+void ResourceManager::init_allocator(const Device& device) {
   VmaAllocatorCreateInfo info = {
       .flags = VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT |
                VMA_ALLOCATOR_CREATE_KHR_DEDICATED_ALLOCATION_BIT |
                VMA_ALLOCATOR_CREATE_KHR_BIND_MEMORY2_BIT |
                VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT,
-      .physicalDevice = physical_device,
-      .device = device,
-      .instance = instance,
+      .physicalDevice = device.physical_device,
+      .device = device.device,
+      .instance = device.instance,
       .vulkanApiVersion = VK_API_VERSION_1_3,
   };
 
@@ -217,10 +213,12 @@ void ResourceManager::free(Image& img) const {
   }
 }
 
-void ResourceManager::load(Image& img, std::string path) const {
+void ResourceManager::load(Image& img,
+                           const FileSystem& fileSys,
+                           std::string path) const {
   alloc(img);
 
-  std::vector<uint8_t> memory = m_fileSys.read(path);
+  std::vector<uint8_t> memory = fileSys.read(path);
   int w, h, c;
   stbi_uc* data = stbi_load_from_memory(
       memory.data(), static_cast<int>(memory.size()), &w, &h, &c, 4);
