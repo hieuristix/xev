@@ -17,6 +17,7 @@
 #include <xev/resource/scene.h>
 #include <xev/resource_manager.h>
 #include <xev/ui/font.h>
+#include <xev/ui/imgui.h>
 #include <xev/window.h>
 
 #include "character.h"
@@ -35,14 +36,7 @@ Game::Game() : m_running(true) {
   m_assetsPath = basePath / "assets";
 
   m_engine = std::make_unique<xev::Engine>(m_window->get_native());
-  m_engine->init_file_system();
   m_engine->fileSys->mount(xev::LooseMount{m_assetsPath});
-  m_engine->init_swapchain();
-  m_engine->init_resource_manager();
-  m_engine->init_hot_exec();
-  m_engine->init_global_descriptor_set();
-  m_engine->init_pipeline_manager();
-  m_engine->init_frame_context();
 
   m_renderer3D = std::make_unique<xev::Renderer3D>(
       *m_engine->pipelineManager, *m_engine->resourceManager,
@@ -57,9 +51,8 @@ Game::Game() : m_running(true) {
 
   m_font->bind(*m_engine->globalDescriptorSet, 0);
 
-  m_imgui =
-      std::make_unique<xev::Imgui>(*m_engine->device, m_window->get_native(),
-                                   m_engine->frameContext->get_num_frames());
+  m_engine->add_ext<xev::Imgui>(m_window->get_native(),
+                                m_engine->frameContext->get_num_frames());
 
   m_gui = std::make_unique<GUI>(static_cast<float>(m_window->width()),
                                 static_cast<float>(m_window->height()),
@@ -67,6 +60,7 @@ Game::Game() : m_running(true) {
 }
 
 Game::~Game() {
+  m_engine->wait_idle();
   if (m_scene && m_scene->on_device()) {
     m_scene->destroy(*m_engine->resourceManager);
   }

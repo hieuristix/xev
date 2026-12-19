@@ -5,7 +5,6 @@
 #include <memory>
 
 #include <xev/task_graph/task_graph.h>
-#include <xev/ui/imgui.h>
 
 #include "controller.h"
 
@@ -63,5 +62,4 @@ struct Game {
   std::unique_ptr<xev::Font> m_font;
 
   std::unique_ptr<GUI> m_gui;
-  std::unique_ptr<xev::Imgui> m_imgui;
 };

@@ -3,7 +3,7 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_vulkan.h>
 
-#include <xev/device.h>
+#include <xev/private/device.h>
 #include <xev/task_graph/task_graph.h>
 #include <xev/ui/imgui.h>
 
@@ -11,8 +11,8 @@ namespace xev {
 
 Imgui::Imgui(const Device& device,
              SDL_Window* window,
-             uint32_t numFrameInFlight,
-             VkFormat colorFormat = VK_FORMAT_R8G8B8A8_UNORM) {
+             uint32_t numFramesInFlight,
+             VkFormat colorFormat) {
   ::ImGui::CreateContext();
   ::ImGui::StyleColorsDark();
 
@@ -51,18 +51,18 @@ Imgui::~Imgui() {
   ::ImGui::DestroyContext();
 }
 
-Imgui::new_frame() const {
+void Imgui::new_frame() const {
   ImGui_ImplVulkan_NewFrame();
   ImGui_ImplSDL3_NewFrame();
   ::ImGui::NewFrame();
 }
 
-Imgui::draw(TaskGraph& tGraph, uint32_t colorImageId) const {
+void Imgui::draw(TaskGraph& tGraph, uint32_t colorImageId) const {
   ::ImGui::Render();
   tGraph.track_task(
       {}, {{colorImageId, TaskResourceFlag::WRITE_COLOR_ATTACHMENT}},
       [](VkCommandBuffer cmdbuf) {
-        ImGui_ImplVulkan_RenderDrawData(::Imgui::GetDrawData(), cmdbuf);
+        ImGui_ImplVulkan_RenderDrawData(::ImGui::GetDrawData(), cmdbuf);
       });
 }
 

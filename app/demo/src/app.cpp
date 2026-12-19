@@ -28,7 +28,6 @@ App::App() {
   SDL_SetWindowRelativeMouseMode(m_window->get_native(), true);
 
   m_engine = std::make_unique<xev::Engine>(m_window->get_native());
-  m_engine->init_file_system();
 
   const char* base = SDL_GetBasePath();
   std::filesystem::path basePath = base ? std::filesystem::path(base) / ".."
@@ -36,13 +35,6 @@ App::App() {
 
   // m_engine->fileSys->mount(xev::LooseMount{basePath});
   m_engine->fileSys->mount(xev::ArxivMount{basePath / "f0.arx"});
-
-  m_engine->init_swapchain();
-  m_engine->init_resource_manager();
-  m_engine->init_hot_exec();
-  m_engine->init_global_descriptor_set();
-  m_engine->init_pipeline_manager();
-  m_engine->init_frame_context();
 
   m_renderer3D = std::make_unique<xev::Renderer3D>(
       *m_engine->pipelineManager, *m_engine->resourceManager,
@@ -85,6 +77,7 @@ App::App() {
 }
 
 App::~App() {
+  m_engine->wait_idle();
   m_scene.destroy(*m_engine->resourceManager);
 }
 

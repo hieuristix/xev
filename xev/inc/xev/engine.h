@@ -33,6 +33,10 @@ struct Engine {
     static const char tag = 0;
     return &tag;
   }
+  template <typename T>
+  static void destroy_ext(void* p) {
+    delete static_cast<T*>(p);
+  }
 
   std::unique_ptr<Device> m_device;
 
@@ -56,7 +60,7 @@ struct Engine {
   template <typename T, typename... Args>
   T& add_ext(Args&&... args) {
     auto* raw = new T(*m_device, std::forward<Args>(args)...);
-    ExtPtr ext(raw, [](void* p) { delete static_cast<T*>(p); });
+    ExtPtr ext(raw, &destroy_ext<T>);
     m_extensions.push_back({ext_id<T>(), std::move(ext)});
     return *raw;
   }

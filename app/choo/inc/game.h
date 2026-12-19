@@ -4,6 +4,7 @@
 #include <memory>
 
 #include <xev/network/client.h>
+#include <xev/network/network.h>
 #include <xev/task_graph/task_graph.h>
 
 #include "controller.h"
@@ -57,6 +58,7 @@ struct Game {
   entt::entity m_map;
 
   bool m_hasPlayer2{false};
+  xev::Network m_network;
   std::unique_ptr<xev::net::Client> m_client;
 
   std::unique_ptr<xev::Window> m_window;
