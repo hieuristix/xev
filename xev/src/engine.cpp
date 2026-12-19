@@ -1,8 +1,9 @@
 #include <SDL3/SDL.h>
 #include <filesystem>
 
+#include <xev/private/device.h>
+
 #include <xev/common.h>
-#include <xev/device.h>
 #include <xev/engine.h>
 #include <xev/filesystem/arxiv.h>
 #include <xev/filesystem/fs.h>
@@ -10,59 +11,23 @@
 #include <xev/frame_context.h>
 #include <xev/global_descriptor_set.h>
 #include <xev/logger.h>
-#include <xev/physics.h>
 #include <xev/pipeline_manager.h>
 #include <xev/resource_manager.h>
 #include <xev/swapchain.h>
-#include <xev/network/network.h>
 
 namespace xev {
 
 Engine::Engine() {
   m_device = std::make_unique<Device>();
-  init_resource_manager();
-  init_hot_exec();
+  resourceManager = std::make_unique<ResourceManager>(*m_device);
+  hotExec = std::make_unique<HotExec>(*m_device);
 }
 
 Engine::Engine(SDL_Window* window) {
   m_device = std::make_unique<Device>(window);
-  init_resource_manager();
-}
 
-void Engine::init_swapchain() {
-  if (swapchain != nullptr) return;
-
-  XEV_ASSERT(m_device->surface != VK_NULL_HANDLE,
-             "Failed to initialize swapchain: invalid surface");
-
-  swapchain = std::make_unique<Swapchain>(
-      m_device->physical_device, m_device->surface, m_device->device,
-      m_device->queue_family.graphics.value().idx,
-      m_device->queue_family.present.value().idx);
-}
-
-void Engine::init_hot_exec() {
-  if (hotExec != nullptr) return;
-
-  hotExec =
-      std::make_unique<HotExec>(m_device->device, m_device->graphics_queue,
-                                m_device->queue_family.graphics.value().idx);
-}
-
-void Engine::init_resource_manager() {
-  if (resourceManager != nullptr) return;
-
-  resourceManager = std::make_unique<ResourceManager>(
-      m_device->instance, m_device->physical_device, m_device->device,
-      *fileSys);
-}
-
-void Engine::init_pipeline_manager() {
-  if (pipelineManager != nullptr) return;
-
-  XEV_ASSERT(globalDescriptorSet != nullptr, "Invalid global desc set!");
-
-  if (fileSys == nullptr) init_file_system();
+  fileSys = std::make_unique<FileSystem>();
+  fileSys->init_thread_pool();
 
   const char* base = SDL_GetBasePath();
   std::filesystem::path basePath = base ? std::filesystem::path(base) / ".."
@@ -81,37 +46,20 @@ void Engine::init_pipeline_manager() {
     fileSys->mount(LooseMount{basePath / "shaders"});
   }
 
+  swapchain = std::make_unique<Swapchain>(*m_device);
+  resourceManager = std::make_unique<ResourceManager>(*m_device);
+  hotExec = std::make_unique<HotExec>(*m_device);
+  globalDescriptorSet = std::make_unique<GlobalDescriptorSet>(*m_device);
   pipelineManager = std::make_unique<PipelineManager>(
-      m_device->device, globalDescriptorSet->get_layout(), *fileSys);
-}
-
-void Engine::init_global_descriptor_set() {
-  if ((globalDescriptorSet != nullptr) || (resourceManager == nullptr)) return;
-
-  globalDescriptorSet = std::make_unique<GlobalDescriptorSet>(m_device->device);
-}
-
-void Engine::init_frame_context() {
-  if (resourceManager == nullptr) init_resource_manager();
-
-  if (swapchain == nullptr) init_swapchain();
-
+      *m_device, globalDescriptorSet->get_layout(), *fileSys);
   frameContext = std::make_unique<FrameContext>(
-      m_device->device, m_device->queue_family.graphics.value().idx,
-      *resourceManager, swapchain->width, swapchain->height);
+      *m_device, *resourceManager, swapchain->width, swapchain->height);
 }
 
-void Engine::init_file_system() {
-  fileSys = std::make_unique<FileSystem>();
-  fileSys->init_thread_pool();
-}
-
-void Engine::init_physics() {
-  physics = std::make_unique<Physics>();
-}
-
-void Engine::init_network() {
-  network = std::make_unique<Network>();
+void Engine::wait_idle() const {
+  if (m_device && m_device->device != VK_NULL_HANDLE) {
+    vkDeviceWaitIdle(m_device->device);
+  }
 }
 
 void Engine::submit_and_show(VkCommandBuffer cmd, const Image& image) {
@@ -159,22 +107,19 @@ void Engine::submit_and_show(VkCommandBuffer cmd, const Image& image) {
       .pSignalSemaphoreInfos = &signal_info,
   };
 
-  VkQueue graphics_queue;
-  vkGetDeviceQueue(m_device->device,
-                   m_device->queue_family.graphics.value().idx, 0,
-                   &graphics_queue);
-
-  res_ = vkQueueSubmit2(graphics_queue, 1, &submit_info, frame.render_fence);
+  res_ = vkQueueSubmit2(m_device->graphics_queue, 1, &submit_info,
+                        frame.render_fence);
   XEV_ASSERT_VK(res_, "Failed to submit queue");
 
-  swapchain->present(graphics_queue, frame.render_sem);
+  swapchain->present(frame.render_sem);
 
   frameContext->release_frame();
 }
 
 Engine::~Engine() {
-  if (m_device && m_device->device != VK_NULL_HANDLE) {
-    vkDeviceWaitIdle(m_device->device);
+  wait_idle();
+  while (!m_extensions.empty()) {
+    m_extensions.pop_back();
   }
 }
 Engine::Engine(Engine&&) = default;
