@@ -188,12 +188,11 @@ void Game::run() {
 
     switch (m_state) {
       case GameState::Gameplay: {
-        auto& playerTransform = m_registry.get<ecs::com::Transform>(m_player);
-        auto& playerMovement = m_registry.get<ecs::com::Movement>(m_player);
-        m_controller.update(m_dt, m_mouseRelX, m_mouseRelY,
-                            SDL_GetKeyboardState(nullptr), playerTransform,
-                            playerMovement, m_scene->active_cam);
-
+        ecs::Input input{SDL_GetKeyboardState(nullptr), m_mouseRelX,
+                         m_mouseRelY};
+        ecs::sys::control(m_registry, input);
+        ecs::sys::physics(m_registry, m_physics, m_dt);
+        ecs::sys::camera(m_registry, m_scene->active_cam);
         ecs::sys::transform(m_registry);
         ecs::sys::render_sync(m_registry, *m_scene);
         break;
@@ -202,7 +201,7 @@ void Game::run() {
         if (m_scene->on_device()) {
           m_state = GameState::Gameplay;
 
-          ecs::sys::init(m_registry, *m_scene, m_player, m_map);
+          ecs::sys::init(m_registry, *m_scene, m_physics, m_player, m_map);
 
           m_isMouseCaptured = true;
           SDL_SetWindowRelativeMouseMode(m_window->get_native(),
