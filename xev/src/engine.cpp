@@ -65,18 +65,14 @@ void Engine::wait_idle() const {
 void Engine::submit_and_show(VkCommandBuffer cmd, const Image& image) {
   const auto& frame = frameContext->get_current_frame();
 
-  const Image& swapchain_img = swapchain->acquire_image(frame.present_sem);
-
-  vkResetFences(m_device->device, 1, &frame.render_fence);
+  Image& swapchain_img = swapchain->acquire_image(frame.present_sem);
 
   if (image.image != VK_NULL_HANDLE) {
-    const_cast<Image&>(swapchain_img)
-        .update_layout(cmd, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-    const_cast<Image&>(swapchain_img).blit_from(cmd, image, VK_FILTER_LINEAR);
+    swapchain_img.update_layout(cmd, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    swapchain_img.blit_from(cmd, image, VK_FILTER_LINEAR);
   }
 
-  const_cast<Image&>(swapchain_img)
-      .update_layout(cmd, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+  swapchain_img.update_layout(cmd, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 
   VkResult res_ = vkEndCommandBuffer(cmd);
   XEV_ASSERT_VK(res_, "Failed to end command buffer");
@@ -84,14 +80,12 @@ void Engine::submit_and_show(VkCommandBuffer cmd, const Image& image) {
   VkSemaphoreSubmitInfo wait_info = {
       .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
       .semaphore = frame.present_sem,
-      .value = 1,
-      .stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT_KHR,
+      .stageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
   };
   VkSemaphoreSubmitInfo signal_info = {
       .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-      .semaphore = frame.render_sem,
-      .value = 1,
-      .stageMask = VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
+      .semaphore = swapchain->get_render_sem(),
+      .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
   };
   VkCommandBufferSubmitInfo cmd_info = {
       .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
@@ -107,11 +101,10 @@ void Engine::submit_and_show(VkCommandBuffer cmd, const Image& image) {
       .pSignalSemaphoreInfos = &signal_info,
   };
 
-  res_ = vkQueueSubmit2(m_device->graphics_queue, 1, &submit_info,
-                        frame.render_fence);
+  res_ = vkQueueSubmit2(m_device->graphics_queue, 1, &submit_info, frame.fence);
   XEV_ASSERT_VK(res_, "Failed to submit queue");
 
-  swapchain->present(frame.render_sem);
+  swapchain->present();
 
   frameContext->release_frame();
 }

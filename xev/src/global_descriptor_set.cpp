@@ -162,7 +162,7 @@ uint32_t GlobalDescriptorSet::set(const Image& image) {
 void GlobalDescriptorSet::set(const Image& image, uint32_t id) const {
   const VkDescriptorImageInfo info = {
       .imageView = image.view,
-      .imageLayout = VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL,
+      .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
   };
   const VkWriteDescriptorSet write_set = {
       .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,

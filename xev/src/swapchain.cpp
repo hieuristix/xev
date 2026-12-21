@@ -122,6 +122,10 @@ void Swapchain::create_images() {
   vkGetSwapchainImagesKHR(m_device.device, m_swapchain, &cnt, images.data());
 
   m_images.reserve(cnt);
+  m_render_sems.resize(cnt);
+  VkSemaphoreCreateInfo sem_info{
+      .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
+  };
   for (uint32_t i = 0; i < cnt; i++) {
     VkImageViewCreateInfo view_info{
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
@@ -150,10 +154,17 @@ void Swapchain::create_images() {
                                 m_surface_format.format,
                                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
                                     VK_IMAGE_USAGE_TRANSFER_DST_BIT));
+
+    res_ = vkCreateSemaphore(m_device.device, &sem_info, nullptr,
+                             &m_render_sems[i]);
+    XEV_ASSERT_VK(res_, "Failed to create swapchain render semaphore");
   }
 }
 
 void Swapchain::destroy_images() {
+  for (auto& sem : m_render_sems)
+    vkDestroySemaphore(m_device.device, sem, nullptr);
+  m_render_sems.clear();
   for (auto& image : m_images)
     vkDestroyImageView(m_device.device, image.view, nullptr);
   m_images.clear();
@@ -171,7 +182,7 @@ void Swapchain::reinit_swapchain() {
   m_is_swapchain_dirty = false;
 }
 
-const Image& Swapchain::acquire_image(VkSemaphore swapchain_sem) {
+Image& Swapchain::acquire_image(VkSemaphore swapchain_sem) {
   VkResult res_;
   res_ = vkAcquireNextImageKHR(m_device.device, m_swapchain, UINT64_MAX,
                                swapchain_sem, VK_NULL_HANDLE, &m_acquired_idx);
@@ -183,11 +194,11 @@ const Image& Swapchain::acquire_image(VkSemaphore swapchain_sem) {
   return m_images[m_acquired_idx];
 }
 
-void Swapchain::present(VkSemaphore wait_sem) {
+void Swapchain::present() {
   VkPresentInfoKHR info = {
       .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
       .waitSemaphoreCount = 1,
-      .pWaitSemaphores = &wait_sem,
+      .pWaitSemaphores = &m_render_sems[m_acquired_idx],
       .swapchainCount = 1,
       .pSwapchains = &m_swapchain,
       .pImageIndices = &m_acquired_idx,
