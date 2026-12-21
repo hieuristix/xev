@@ -3,6 +3,7 @@ project(xev LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+option(XEV_DEV "Enable development features" ON)
 
 # find Vulkan
 find_package(Vulkan REQUIRED)

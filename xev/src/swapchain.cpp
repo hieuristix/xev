@@ -89,7 +89,8 @@ void Swapchain::init_swapchain() {
       .imageColorSpace = m_surface_format.colorSpace,
       .imageExtent = {width, height},
       .imageArrayLayers = 1,
-      .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+      .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                    VK_IMAGE_USAGE_TRANSFER_DST_BIT,
       .preTransform = capabilities.currentTransform,
       .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
       .presentMode = present_mode,
@@ -147,7 +148,8 @@ void Swapchain::create_images() {
 
     m_images.emplace_back(Image(images[i], view, width, height,
                                 m_surface_format.format,
-                                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT));
+                                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                                    VK_IMAGE_USAGE_TRANSFER_DST_BIT));
   }
 }
 

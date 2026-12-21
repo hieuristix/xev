@@ -11,6 +11,10 @@ function(target_compile_slang_shaders TARGET SHADER_OUT_DIR)
 
     file(MAKE_DIRECTORY "${SHADER_OUT_DIR}")
 
+    set(SLANG_DEFINES "")
+    if(XEV_DEV)
+        list(APPEND SLANG_DEFINES -DXEV_DEV)
+    endif()
     set(COMPILED_SHADERS "")
 
     # Iterate over all arguments passed after TARGET and SHADER_OUT_DIR
@@ -23,7 +27,7 @@ function(target_compile_slang_shaders TARGET SHADER_OUT_DIR)
 
         add_custom_command(
             OUTPUT "${OUTPUT_SPV}"
-            COMMAND ${SLANGC_EXECUTABLE} "${SHADER_ABS}" -target spirv -o "${OUTPUT_SPV}"
+            COMMAND ${SLANGC_EXECUTABLE} "${SHADER_ABS}" ${SLANG_DEFINES} -target spirv -o "${OUTPUT_SPV}"
             DEPENDS "${SHADER_ABS}"
             COMMENT "Compiling Slang shader ${SHADER_NAME} to SPIR-V"
             VERBATIM
