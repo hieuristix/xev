@@ -20,10 +20,11 @@ struct Swapchain {
   uint32_t height{0};
   bool m_is_swapchain_dirty{false};
 
-  const Image& acquire_image(VkSemaphore swapchain_sem);
-  void present(VkSemaphore wait_sem);
+  Image& acquire_image(VkSemaphore swapchain_sem);
+  void present();
   void reinit_swapchain();
 
+  VkSemaphore get_render_sem() const { return m_render_sems[m_acquired_idx]; }
   VkSwapchainKHR get_swapchain() const { return m_swapchain; }
 
  private:
@@ -37,6 +38,7 @@ struct Swapchain {
 
   uint32_t m_acquired_idx{0};
   std::vector<Image> m_images;
+  std::vector<VkSemaphore> m_render_sems;
 
   void init_swapchain();
   void create_images();

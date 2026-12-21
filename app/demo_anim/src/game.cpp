@@ -28,7 +28,7 @@
 Game::Game() : m_running(true) {
   m_window = std::make_unique<xev::Window>("demo_anim", 800, 600);
 
-  SDL_SetWindowRelativeMouseMode(m_window->get_native(), m_isMouseCaptured);
+  set_mouse_capture(false);
 
   const char* base = SDL_GetBasePath();
   std::filesystem::path basePath = base ? std::filesystem::path(base) / ".."
@@ -66,6 +66,11 @@ Game::~Game() {
   }
 }
 
+void Game::set_mouse_capture(bool captured) {
+  m_isMouseCaptured = captured;
+  SDL_SetWindowRelativeMouseMode(m_window->get_native(), m_isMouseCaptured);
+}
+
 void Game::handle_input(std::atomic<bool>& sceneReady) {
   uint64_t now = SDL_GetTicks();
   m_dt = static_cast<float>(now - m_tick) / 1000.0f;
@@ -76,7 +81,9 @@ void Game::handle_input(std::atomic<bool>& sceneReady) {
 
   // input handling
   SDL_Event event;
+  auto& imgui = m_engine->get_ext<xev::Imgui>();
   while (SDL_PollEvent(&event)) {
+    imgui.process_event(event);
     if (event.type == SDL_EVENT_QUIT) {
       m_running = false;
     }
@@ -89,9 +96,11 @@ void Game::handle_input(std::atomic<bool>& sceneReady) {
         m_running = false;
       }
       if (event.key.key == SDLK_Q) {
-        m_isMouseCaptured = !m_isMouseCaptured;
-        SDL_SetWindowRelativeMouseMode(m_window->get_native(),
-                                       m_isMouseCaptured);
+        set_mouse_capture(!m_isMouseCaptured);
+      }
+      if (event.key.key == SDLK_0) {
+        bool open = m_gui->toggle_debug();
+        if (m_state == GameState::Gameplay) set_mouse_capture(!open);
       }
       if (event.key.key == SDLK_2 && m_state == GameState::Gameplay &&
           m_registry.valid(m_player)) {
@@ -159,6 +168,8 @@ void Game::render(std::atomic<bool>& sceneReady) {
 
   m_renderer2D->draw(m_taskGraph, colorId, *m_engine->globalDescriptorSet,
                      output_color.width, output_color.height);
+  m_gui->draw_debug(m_engine->get_ext<xev::Imgui>(), m_taskGraph, colorId,
+                    m_scene.get());
   m_taskGraph.track_task({{colorId, xev::TaskResourceFlag::TRANSFER_SRC}}, {},
                          nullptr, true);
 
@@ -203,9 +214,7 @@ void Game::run() {
 
           ecs::sys::init(m_registry, *m_scene, m_physics, m_player, m_map);
 
-          m_isMouseCaptured = true;
-          SDL_SetWindowRelativeMouseMode(m_window->get_native(),
-                                         m_isMouseCaptured);
+          set_mouse_capture(true);
         }
         break;
       }

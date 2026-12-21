@@ -14,8 +14,7 @@ struct FrameContext {
     VkCommandPool pool{VK_NULL_HANDLE};
     VkCommandBuffer render_cmdbuf{VK_NULL_HANDLE};
     VkSemaphore present_sem{VK_NULL_HANDLE};
-    VkSemaphore render_sem{VK_NULL_HANDLE};
-    VkFence render_fence{VK_NULL_HANDLE};
+    VkFence fence{VK_NULL_HANDLE};
     Image render_depth{
         VK_FORMAT_D32_SFLOAT,
         VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,

@@ -55,16 +55,14 @@ void FrameContext::create_frame(Frame& frame) {
         .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
         .flags = VK_FENCE_CREATE_SIGNALED_BIT,
     };
-    res_ = vkCreateFence(m_device, &info, nullptr, &frame.render_fence);
-    XEV_ASSERT_VK(res_, "Failed to create frame render fence");
+    res_ = vkCreateFence(m_device, &info, nullptr, &frame.fence);
+    XEV_ASSERT_VK(res_, "Failed to create frame fence");
   }
 
-  {  // semaphores for render and present
+  {  // semaphore for swapchain acquire
     VkSemaphoreCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
     };
-    res_ = vkCreateSemaphore(m_device, &info, nullptr, &frame.render_sem);
-    XEV_ASSERT_VK(res_, "Failed to create frame drawn semaphore");
     res_ = vkCreateSemaphore(m_device, &info, nullptr, &frame.present_sem);
     XEV_ASSERT_VK(res_, "Failed to create frame image semaphore");
   }
@@ -79,8 +77,7 @@ void FrameContext::create_frame(Frame& frame) {
 }
 
 void FrameContext::destroy_frame(Frame& frame) {
-  vkDestroyFence(m_device, frame.render_fence, nullptr);
-  vkDestroySemaphore(m_device, frame.render_sem, nullptr);
+  vkDestroyFence(m_device, frame.fence, nullptr);
   vkDestroySemaphore(m_device, frame.present_sem, nullptr);
   vkDestroyCommandPool(m_device, frame.pool, nullptr);
   m_manager.free(frame.render_depth);
@@ -90,9 +87,9 @@ void FrameContext::destroy_frame(Frame& frame) {
 VkCommandBuffer FrameContext::acquire_frame() {
   VkResult res_;
   const Frame& frame = m_frames[m_curr_idx];
-  res_ = vkWaitForFences(m_device, 1, &frame.render_fence, VK_TRUE, UINT64_MAX);
+  res_ = vkWaitForFences(m_device, 1, &frame.fence, VK_TRUE, UINT64_MAX);
   XEV_ASSERT_VK(res_, "Failed to acquire frame");
-  vkResetFences(m_device, 1, &frame.render_fence);
+  vkResetFences(m_device, 1, &frame.fence);
 
   VkCommandBufferBeginInfo info = {
       .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,

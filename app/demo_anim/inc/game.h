@@ -32,6 +32,8 @@ struct Game {
   void handle_input(std::atomic<bool>& scene_ready);
 
  private:
+  void set_mouse_capture(bool captured);
+
   bool m_running{true};
 
   uint64_t m_tick{0};
