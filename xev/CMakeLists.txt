@@ -9,7 +9,6 @@ target_include_directories(xev_core
 )
 target_link_libraries(xev_core PUBLIC imgui
   SDL3::SDL3-shared
-  Vulkan::Vulkan
   spdlog::spdlog
   volk::volk
   glm::glm
@@ -19,5 +18,8 @@ target_link_libraries(xev_core PUBLIC imgui
   EnTT::EnTT
 )
 target_compile_definitions(xev_core PUBLIC VK_NO_PROTOTYPES)
+if(XEV_DEV)
+  target_compile_definitions(xev_core PUBLIC XEV_DEV)
+endif()
 
 

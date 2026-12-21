@@ -50,6 +50,12 @@ VkDeviceAddress Mesh::get_vert_addr() const {
   return m_bufVert.addr;
 }
 
+#ifdef XEV_DEV
+VkDeviceAddress Mesh::get_face_addr() const {
+  return m_bufFace.addr;
+}
+#endif
+
 VkDeviceAddress Mesh::get_bone_indices_addr() const {
   return m_bufBoneIndices.addr;
 }

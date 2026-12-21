@@ -33,24 +33,33 @@ void Mesh::draw(VkCommandBuffer cmdbuf,
 
   glm::mat4 view_proj = camera.create_vp_mat();
 
+#ifndef XEV_DEV
   uint32_t prev_mesh_id = static_cast<uint32_t>(-1);
-
   VkDeviceAddress vert_addr{0};
+#endif
   for (const auto& info : drawInfos) {
     const xev::Mesh& mesh = scene.meshes[info.meshId];
+#ifndef XEV_DEV
     if (info.meshId != prev_mesh_id) {
       mesh.bind(cmdbuf, vert_addr);
       prev_mesh_id = info.meshId;
     }
+#endif
 
     PushConst push_const = {
         .viewProj = view_proj,
         .modelMat = mesh.get_model_mat(),
         .camXYZ = camera.pos,
+#ifdef XEV_DEV
+        .wireframeMode = static_cast<uint32_t>(mesh.wireframeMode),
+#endif
         .sceneBuffer = scene.bufScene.addr,
         .vertexBuffer = (useSkinned && mesh.is_skinned())
                             ? mesh.get_skinned_vert_addr(currFrameIdx)
                             : mesh.get_vert_addr(),
+#ifdef XEV_DEV
+        .indexBuffer = mesh.get_face_addr(),
+#endif
         .matID = mesh.get_material_id(),
     };
 
@@ -58,7 +67,11 @@ void Mesh::draw(VkCommandBuffer cmdbuf,
         cmdbuf, layout,
         VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
         sizeof(PushConst), &push_const);
+#ifdef XEV_DEV
+    vkCmdDraw(cmdbuf, mesh.get_face_count() * 3, 1, 0, 0);
+#else
     vkCmdDrawIndexed(cmdbuf, mesh.get_face_count() * 3, 1, 0, 0, 0);
+#endif
   }
 }
 

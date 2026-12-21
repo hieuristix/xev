@@ -15,8 +15,14 @@ struct Mesh : public RenderPipeline {
     glm::mat4 viewProj;
     glm::mat4 modelMat;
     glm::vec3 camXYZ;
+#ifdef XEV_DEV
+    uint32_t wireframeMode;
+#endif
     VkDeviceAddress sceneBuffer;
     VkDeviceAddress vertexBuffer;
+#ifdef XEV_DEV
+    VkDeviceAddress indexBuffer;
+#endif
     uint32_t matID;
     uint32_t padding;
   };

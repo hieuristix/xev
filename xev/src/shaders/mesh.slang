@@ -24,30 +24,56 @@ struct VertexOut {
   float2 uv;
   uint32_t face_id : PRIMITIVE_ID;
   float3 pix_xyz;
+#ifdef XEV_DEV
+  float3 bary;
+#endif
 };
 
 struct PushConstants {
   column_major float4x4 view_proj;
   column_major float4x4 model_mat;
   float3 cam_xyz;
+#ifdef XEV_DEV
+  uint32_t wireframe_mode;
+#endif
   Scene* scene_ptr;
   VertexIn* vert_ptr;
+#ifdef XEV_DEV
+  uint32_t* index_ptr;
+#endif
   uint32_t mat_id;
+  uint32_t padding;
 };
 
 [[vk::push_constant]]
 uniform PushConstants pc;
 
+#ifdef XEV_DEV
+static const float3 baryCoords[3] = {
+    float3(1.0, 0.0, 0.0),
+    float3(0.0, 1.0, 0.0),
+    float3(0.0, 0.0, 1.0),
+};
+#endif
+
 [shader("vertex")]
 VertexOut main(uint32_t vid : SV_VertexID) {
   VertexOut vo;
+#ifdef XEV_DEV
+  uint32_t idx = pc.index_ptr[vid];
+  VertexIn vi = pc.vert_ptr[idx];
+#else
   VertexIn vi = pc.vert_ptr[vid];
+#endif
   float4 world_pos = mul(pc.model_mat, float4(vi.position, 1.0));
   vo.position = mul(pc.view_proj, world_pos);
   vo.normal = normalize(mul((float3x3)pc.model_mat, vi.normal));
   vo.uv = vi.uv;
   vo.face_id = vid / 3;
   vo.pix_xyz = world_pos.xyz;
+#ifdef XEV_DEV
+  vo.bary = baryCoords[vid % 3];
+#endif
   return vo;
 }
 
@@ -68,6 +94,19 @@ float4 main(VertexOut vo): SV_TARGET {
   float3 diffuse = sample2DLinear(mat.albedo_texid, vo.uv).rgb;
   return float4(diffuse, 1.0);
 #else
+#ifdef XEV_DEV
+  float edgeFactor = 1.0;
+  if (pc.wireframe_mode != 0) {
+    float3 d = fwidth(vo.bary);
+    float3 f = smoothstep(float3(0.0), d * 1.5, vo.bary);
+    edgeFactor = min(min(f.x, f.y), f.z);
+    if (pc.wireframe_mode == 2) {
+      if (edgeFactor > 0.5) discard;
+      return float4(0.0, 1.0, 0.4, 1.0);
+    }
+  }
+#endif
+
   Material mat = pc.scene_ptr->materials[pc.mat_id];
   float3 base_color = float3(mat.albedo.xyz) / 255.0f;
   float3 diffuse = base_color * sample2DLinear(mat.albedo_texid, vo.uv).rgb;
@@ -103,6 +142,11 @@ float4 main(VertexOut vo): SV_TARGET {
   color = ACESFilm(color);
   color = pow(color, float3(1.0 / 2.2));
 
+#ifdef XEV_DEV
+  if (pc.wireframe_mode == 1) {
+    color = lerp(float3(0.0, 1.0, 0.4), color, edgeFactor);
+  }
+#endif
   return float4(color, 1.0);
 #endif
 }

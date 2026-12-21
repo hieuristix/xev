@@ -19,6 +19,14 @@ namespace xev {
 struct ResourceManager;
 struct HotExec;
 
+#ifdef XEV_DEV
+enum struct WireframeMode : uint32_t {
+  NONE = 0,
+  OVERLAY = 1,
+  ONLY = 2,
+};
+#endif
+
 struct Mesh : public Resource {
   struct Vertex {
     glm::vec3 position;
@@ -41,6 +49,9 @@ struct Mesh : public Resource {
   glm::mat4 get_model_mat() const;
   void set_model_mat(const glm::mat4& mat) { m_model_mat = mat; }
   VkDeviceAddress get_vert_addr() const;
+#ifdef XEV_DEV
+  VkDeviceAddress get_face_addr() const;
+#endif
   uint32_t get_material_id() const;
   uint32_t get_face_count() const;
   uint32_t get_vertex_count() const;
@@ -75,6 +86,9 @@ struct Mesh : public Resource {
 
   int skinId{-1};
   bool isVisible{true};
+#ifdef XEV_DEV
+  WireframeMode wireframeMode{WireframeMode::NONE};
+#endif
 
  private:
   bool m_has_bs = false;
@@ -87,7 +101,13 @@ struct Mesh : public Resource {
 
   // on device faces
   Buffer m_bufFace{
+#ifdef XEV_DEV
+      VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+          VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+          VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+#else
       VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+#endif
       VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
 
   // on device vertices
