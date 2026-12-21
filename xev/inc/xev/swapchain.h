@@ -5,35 +5,29 @@
 
 namespace xev {
 
+struct Device;
+
 struct Swapchain {
-  Swapchain(VkPhysicalDevice physical_device,
-            VkSurfaceKHR surface,
-            VkDevice device,
-            uint32_t graphics_family_idx,
-            uint32_t present_family_idx);
+  Swapchain(const Device& device);
   ~Swapchain();
 
   Swapchain(const Swapchain&) = delete;
   Swapchain& operator=(const Swapchain&) = delete;
   Swapchain(Swapchain&&) = default;
-  Swapchain& operator=(Swapchain&&) = default;
+  Swapchain& operator=(Swapchain&&) = delete;
 
   uint32_t width{0};
   uint32_t height{0};
   bool m_is_swapchain_dirty{false};
 
   const Image& acquire_image(VkSemaphore swapchain_sem);
-  void present(VkQueue queue, VkSemaphore wait_sem);
+  void present(VkSemaphore wait_sem);
   void reinit_swapchain();
 
   VkSwapchainKHR get_swapchain() const { return m_swapchain; }
 
  private:
-  VkDevice m_device{VK_NULL_HANDLE};
-  VkPhysicalDevice m_physical_device{VK_NULL_HANDLE};
-  VkSurfaceKHR m_surface{VK_NULL_HANDLE};
-  uint32_t m_graphics_family_idx{0};
-  uint32_t m_present_family_idx{0};
+  const Device& m_device;
   VkSwapchainKHR m_swapchain{VK_NULL_HANDLE};
   VkSurfaceFormatKHR m_ideal_format{
       .format = VK_FORMAT_B8G8R8A8_UNORM,

@@ -13,20 +13,6 @@ set(SDL_SHARED ON CACHE BOOL "Build SDL shared library" FORCE)
 set(SDL_STATIC OFF CACHE BOOL "Build SDL static library" FORCE)
 add_subdirectory(ext/sdl3 EXCLUDE_FROM_ALL)
 
-# imgui
-set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/ext/imgui)
-add_library(imgui STATIC
-    ${IMGUI_DIR}/imgui.cpp
-    ${IMGUI_DIR}/imgui_demo.cpp
-    ${IMGUI_DIR}/imgui_draw.cpp
-    ${IMGUI_DIR}/imgui_tables.cpp
-    ${IMGUI_DIR}/imgui_widgets.cpp
-    ${IMGUI_DIR}/backends/imgui_impl_sdl3.cpp
-    ${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp
-)
-target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
-target_link_libraries(imgui PUBLIC SDL3::SDL3-shared Vulkan::Vulkan)
-
 # spdlog
 add_subdirectory(ext/spdlog EXCLUDE_FROM_ALL)
 
@@ -44,24 +30,29 @@ add_subdirectory(ext/volk EXCLUDE_FROM_ALL)
 add_subdirectory(ext/glm EXCLUDE_FROM_ALL)
 add_subdirectory(ext/vma EXCLUDE_FROM_ALL)
 
+# imgui
+set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/ext/imgui)
+add_library(imgui STATIC
+    ${IMGUI_DIR}/imgui.cpp
+    ${IMGUI_DIR}/imgui_demo.cpp
+    ${IMGUI_DIR}/imgui_draw.cpp
+    ${IMGUI_DIR}/imgui_tables.cpp
+    ${IMGUI_DIR}/imgui_widgets.cpp
+    ${IMGUI_DIR}/backends/imgui_impl_sdl3.cpp
+    ${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp
+)
+target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
+target_compile_definitions(imgui PUBLIC IMGUI_IMPL_VULKAN_USE_VOLK)
+target_link_libraries(imgui PUBLIC SDL3::SDL3-shared volk::volk_headers)
+
 # valve sockets
 set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 add_subdirectory(ext/valvesockets EXCLUDE_FROM_ALL)
 
-# jolt physics
-set(TARGET_UNIT_TESTS OFF CACHE BOOL "" FORCE)
-set(TARGET_HELLO_WORLD OFF CACHE BOOL "" FORCE)
-set(TARGET_PERFORMANCE_TEST OFF CACHE BOOL "" FORCE)
-set(TARGET_SAMPLES OFF CACHE BOOL "" FORCE)
-set(TARGET_VIEWER OFF CACHE BOOL "" FORCE)
-set(ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
-set(OVERRIDE_CXX_FLAGS OFF CACHE BOOL "" FORCE)
-set(JPH_USE_DX12 OFF CACHE BOOL "" FORCE)
-set(JPH_USE_VK OFF CACHE BOOL "" FORCE)
-set(JPH_USE_MTL OFF CACHE BOOL "" FORCE)
-add_subdirectory(ext/jolt/Build EXCLUDE_FROM_ALL)
+# box3d physics
+add_subdirectory(ext/box3d EXCLUDE_FROM_ALL)
 
 # entt
 set(ENTT_BUILD_TESTING OFF CACHE BOOL "" FORCE)

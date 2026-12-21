@@ -1,4 +1,5 @@
 How animation system work
+
 '''
 [glTF .glb / .anim.json]
    │

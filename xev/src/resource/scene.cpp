@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -7,6 +9,7 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <nlohmann/json.hpp>
 
+#include <xev/animation/interp.h>
 #include <xev/animation/math.h>
 #include <xev/filesystem/fs.h>
 #include <xev/gameplay/funcpoint.h>
@@ -229,6 +232,32 @@ void Scene::parse_animation(const tinygltf::Model& model) {
            acc.byteOffset;
   };
 
+  auto node_local_xev = [&](int nodeIdx) -> glm::mat4 {
+    const auto& n = model.nodes[nodeIdx];
+    if (n.matrix.size() == 16) {
+      const glm::mat4 gltf2xev =
+          glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, -1.0f, -1.0f));
+      return gltf2xev * glm::mat4(glm::make_mat4(n.matrix.data())) * gltf2xev;
+    }
+    Sim3 tr{};
+    if (n.translation.size() == 3) {
+      tr.p = {static_cast<float>(n.translation[0]),
+              static_cast<float>(-n.translation[1]),
+              static_cast<float>(-n.translation[2])};
+    }
+    if (n.rotation.size() == 4) {
+      tr.r = glm::quat(static_cast<float>(n.rotation[3]),
+                       static_cast<float>(n.rotation[0]),
+                       static_cast<float>(-n.rotation[1]),
+                       static_cast<float>(-n.rotation[2]));
+    }
+    if (n.scale.size() == 3) {
+      tr.s = {static_cast<float>(n.scale[0]), static_cast<float>(n.scale[1]),
+              static_cast<float>(n.scale[2])};
+    }
+    return tr.as_mat();
+  };
+
   // TODO: not sure if allocating by numNodes is worth it compare to
   // the reduction from overhead from unordered_map
   std::vector<uint16_t> jointNode2bone(numNodes, BONE_NO_PARENT);
@@ -272,6 +301,17 @@ void Scene::parse_animation(const tinygltf::Model& model) {
         bindPose.s = {boneNode.scale[0], boneNode.scale[1], boneNode.scale[2]};
     }
 
+    // Accumulate non-bone ancestor transform (e.g. Mixamo 0.01 armature scale)
+    if (numBone > 0) {
+      glm::mat4 ancestorMat(1.0f);
+      int curr = parentLookup[gltfSkin.joints[0]];
+      while (curr >= 0 && jointNode2bone[curr] == BONE_NO_PARENT) {
+        ancestorMat = node_local_xev(curr) * ancestorMat;
+        curr = parentLookup[curr];
+      }
+      skel.rootTransform = ancestorMat;
+    }
+
     // parse skeleton's inverse bind matrices
     if (gltfSkin.inverseBindMatrices >= 0) {
       const auto* ibm = reinterpret_cast<const glm::mat4*>(
@@ -293,7 +333,109 @@ void Scene::parse_animation(const tinygltf::Model& model) {
 
     // action: skeleton animation data
     for (size_t i = 0; i < model.animations.size(); ++i) {
+      const auto& gltfAnim = model.animations[i];
+      float duration = 0.0f;
+      bool targetsSkin = false;
+
+      for (const auto& ch : gltfAnim.channels) {
+        if (ch.target_node < 0 ||
+            static_cast<size_t>(ch.target_node) >= numNodes)
+          continue;
+        if (jointNode2bone[ch.target_node] == BONE_NO_PARENT) continue;
+        targetsSkin = true;
+
+        const auto& inAcc =
+            model.accessors[gltfAnim.samplers[ch.sampler].input];
+        if (inAcc.count > 0) {
+          const auto* times = reinterpret_cast<const float*>(
+              acc_to_ptr(gltfAnim.samplers[ch.sampler].input));
+          duration = std::max(duration, times[inAcc.count - 1]);
+        }
+      }
+      if (!targetsSkin) continue;
+
+      Action act;
+      act.id = gltfAnim.name.empty() ? static_cast<uint32_t>(i)
+                                     : string2hash(gltfAnim.name);
+      act.fps = 30.0f;
+      act.duration = duration;
+      act.numBones = numBone;
+      act.numFrames = std::max(
+          1u, static_cast<uint32_t>(std::round(duration * act.fps)) + 1);
+      act.track.resize(static_cast<size_t>(act.numFrames) * numBone);
+
+      // Fill every frame with bind pose as fallback for unanimated channels
+      for (uint32_t f = 0; f < act.numFrames; ++f) {
+        std::copy(skel.boneLocal.begin(), skel.boneLocal.end(),
+                  act.track.begin() + static_cast<size_t>(f) * numBone);
+      }
+
+      for (const auto& ch : gltfAnim.channels) {
+        if (ch.target_node < 0 ||
+            static_cast<size_t>(ch.target_node) >= numNodes)
+          continue;
+        uint16_t b = jointNode2bone[ch.target_node];
+        if (b == BONE_NO_PARENT) continue;
+
+        const auto& samp = gltfAnim.samplers[ch.sampler];
+        const auto& inAcc = model.accessors[samp.input];
+        if (inAcc.count == 0) continue;
+
+        const auto* times =
+            reinterpret_cast<const float*>(acc_to_ptr(samp.input));
+        const auto* vals =
+            reinterpret_cast<const float*>(acc_to_ptr(samp.output));
+        const bool isCubic = (samp.interpolation == "CUBICSPLINE");
+        const bool isStep = (samp.interpolation == "STEP");
+        const size_t comps = (ch.target_path == "rotation") ? 4 : 3;
+        const size_t stride = isCubic ? comps * 3 : comps;
+        const size_t valOff = isCubic ? comps : 0;
+
+        for (uint32_t f = 0; f < act.numFrames; ++f) {
+          float t = static_cast<float>(f) / act.fps;
+          size_t k0 = 0;
+          size_t k1 = 0;
+          float alpha = 0.0f;
+          if (t <= times[0]) {
+            k0 = k1 = 0;
+          } else if (t >= times[inAcc.count - 1]) {
+            k0 = k1 = inAcc.count - 1;
+          } else {
+            const float* it = std::upper_bound(times, times + inAcc.count, t);
+            k1 = static_cast<size_t>(it - times);
+            k0 = k1 - 1;
+            float dt = times[k1] - times[k0];
+            alpha = (!isStep && dt > 1e-6f) ? (t - times[k0]) / dt : 0.0f;
+          }
+
+          const float* v0 = vals + k0 * stride + valOff;
+          const float* v1 = vals + k1 * stride + valOff;
+          Sim3& dst = act.track[static_cast<size_t>(f) * numBone + b];
+
+          if (ch.target_path == "translation") {
+            glm::vec3 p0{v0[0], -v0[1], -v0[2]};
+            glm::vec3 p1{v1[0], -v1[1], -v1[2]};
+            dst.p = glm::mix(p0, p1, alpha);
+          } else if (ch.target_path == "rotation") {
+            glm::quat q0{v0[3], v0[0], -v0[1], -v0[2]};
+            glm::quat q1{v1[3], v1[0], -v1[1], -v1[2]};
+            dst.r = nlerp(q0, q1, alpha);
+          } else if (ch.target_path == "scale") {
+            glm::vec3 s0{v0[0], v0[1], v0[2]};
+            glm::vec3 s1{v1[0], v1[1], v1[2]};
+            dst.s = glm::mix(s0, s1, alpha);
+          }
+        }
+      }
+
+      XEV_INFO("Parsed action '{}' ({} frames, {:.2f}s)", gltfAnim.name,
+               act.numFrames, act.duration);
+      pup.actions.push_back(act.id);
+      actions.push_back(std::move(act));
     }
+
+    skeletons.push_back(std::move(skel));
+    puppets.push_back(std::move(pup));
   }
 }
 

@@ -6,6 +6,7 @@
 
 namespace xev {
 
+struct Device;
 struct ResourceManager;
 
 struct FrameContext {
@@ -25,8 +26,7 @@ struct FrameContext {
     };
   };
 
-  FrameContext(VkDevice device,
-               uint32_t graphics_family_idx,
+  FrameContext(const Device& device,
                const ResourceManager& manager,
                uint32_t width_,
                uint32_t height_);

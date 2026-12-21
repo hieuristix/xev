@@ -1,19 +1,11 @@
+#include <xev/private/device.h>
 #include <xev/swapchain.h>
 #include <xev/logger.h>
 
 namespace xev {
 
-Swapchain::Swapchain(VkPhysicalDevice physical_device,
-                     VkSurfaceKHR surface,
-                     VkDevice device,
-                     uint32_t graphics_family_idx,
-                     uint32_t present_family_idx)
-    : m_device(device),
-      m_physical_device(physical_device),
-      m_surface(surface),
-      m_graphics_family_idx(graphics_family_idx),
-      m_present_family_idx(present_family_idx) {
-  XEV_ASSERT(surface != VK_NULL_HANDLE);
+Swapchain::Swapchain(const Device& device) : m_device(device) {
+  XEV_ASSERT(m_device.surface != VK_NULL_HANDLE);
   init_swapchain();
   create_images();
 }
@@ -22,35 +14,38 @@ Swapchain::~Swapchain() {
   destroy_images();
 
   if (m_swapchain != VK_NULL_HANDLE)
-    vkDestroySwapchainKHR(m_device, m_swapchain, nullptr);
+    vkDestroySwapchainKHR(m_device.device, m_swapchain, nullptr);
 }
 
 void Swapchain::init_swapchain() {
   VkResult res_;
 
   VkSurfaceCapabilitiesKHR capabilities;
-  vkGetPhysicalDeviceSurfaceCapabilitiesKHR(m_physical_device, m_surface,
-                                            &capabilities);
+  vkGetPhysicalDeviceSurfaceCapabilitiesKHR(m_device.physical_device,
+                                            m_device.surface, &capabilities);
 
   uint32_t format_count;
-  vkGetPhysicalDeviceSurfaceFormatsKHR(m_physical_device, m_surface,
-                                       &format_count, nullptr);
+  vkGetPhysicalDeviceSurfaceFormatsKHR(m_device.physical_device,
+                                       m_device.surface, &format_count,
+                                       nullptr);
   if (format_count == 0) {
     XEV_ERROR("No surface formats supported");
   }
   std::vector<VkSurfaceFormatKHR> formats(format_count);
-  vkGetPhysicalDeviceSurfaceFormatsKHR(m_physical_device, m_surface,
-                                       &format_count, formats.data());
+  vkGetPhysicalDeviceSurfaceFormatsKHR(m_device.physical_device,
+                                       m_device.surface, &format_count,
+                                       formats.data());
 
   uint32_t present_mode_count;
-  vkGetPhysicalDeviceSurfacePresentModesKHR(m_physical_device, m_surface,
-                                            &present_mode_count, nullptr);
+  vkGetPhysicalDeviceSurfacePresentModesKHR(
+      m_device.physical_device, m_device.surface, &present_mode_count, nullptr);
   if (present_mode_count == 0) {
     XEV_ERROR("No surface present modes supported");
   }
   std::vector<VkPresentModeKHR> present_modes(present_mode_count);
   vkGetPhysicalDeviceSurfacePresentModesKHR(
-      m_physical_device, m_surface, &present_mode_count, present_modes.data());
+      m_device.physical_device, m_device.surface, &present_mode_count,
+      present_modes.data());
 
   m_surface_format = formats[0];
   for (const auto& format : formats) {
@@ -88,7 +83,7 @@ void Swapchain::init_swapchain() {
 
   VkSwapchainCreateInfoKHR swapchain_info{
       .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
-      .surface = m_surface,
+      .surface = m_device.surface,
       .minImageCount = image_count,
       .imageFormat = m_surface_format.format,
       .imageColorSpace = m_surface_format.colorSpace,
@@ -102,8 +97,10 @@ void Swapchain::init_swapchain() {
       .oldSwapchain = VK_NULL_HANDLE,
   };
 
-  uint32_t queueFamilyIndices[] = {m_graphics_family_idx, m_present_family_idx};
-  if (m_graphics_family_idx != m_present_family_idx) {
+  uint32_t graphicsIdx = m_device.queue_family.graphics.value().idx;
+  uint32_t presentIdx = m_device.queue_family.present.value().idx;
+  uint32_t queueFamilyIndices[] = {graphicsIdx, presentIdx};
+  if (graphicsIdx != presentIdx) {
     swapchain_info.imageSharingMode = VK_SHARING_MODE_CONCURRENT;
     swapchain_info.queueFamilyIndexCount = 2;
     swapchain_info.pQueueFamilyIndices = queueFamilyIndices;
@@ -111,16 +108,17 @@ void Swapchain::init_swapchain() {
     swapchain_info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
   }
 
-  res_ = vkCreateSwapchainKHR(m_device, &swapchain_info, nullptr, &m_swapchain);
+  res_ = vkCreateSwapchainKHR(m_device.device, &swapchain_info, nullptr,
+                              &m_swapchain);
   XEV_ASSERT_VK(res_, "Swapchain creation failed: {}", (int)res_);
 }
 
 void Swapchain::create_images() {
   VkResult res_;
   uint32_t cnt;
-  vkGetSwapchainImagesKHR(m_device, m_swapchain, &cnt, nullptr);
+  vkGetSwapchainImagesKHR(m_device.device, m_swapchain, &cnt, nullptr);
   std::vector<VkImage> images(cnt);
-  vkGetSwapchainImagesKHR(m_device, m_swapchain, &cnt, images.data());
+  vkGetSwapchainImagesKHR(m_device.device, m_swapchain, &cnt, images.data());
 
   m_images.reserve(cnt);
   for (uint32_t i = 0; i < cnt; i++) {
@@ -144,7 +142,7 @@ void Swapchain::create_images() {
     };
 
     VkImageView view;
-    res_ = vkCreateImageView(m_device, &view_info, nullptr, &view);
+    res_ = vkCreateImageView(m_device.device, &view_info, nullptr, &view);
     XEV_ASSERT_VK(res_, "Failed to create swapchain image view!");
 
     m_images.emplace_back(Image(images[i], view, width, height,
@@ -155,16 +153,16 @@ void Swapchain::create_images() {
 
 void Swapchain::destroy_images() {
   for (auto& image : m_images)
-    vkDestroyImageView(m_device, image.view, nullptr);
+    vkDestroyImageView(m_device.device, image.view, nullptr);
   m_images.clear();
 }
 
 void Swapchain::reinit_swapchain() {
-  vkDeviceWaitIdle(m_device);
+  vkDeviceWaitIdle(m_device.device);
 
   destroy_images();
   if (m_swapchain != VK_NULL_HANDLE)
-    vkDestroySwapchainKHR(m_device, m_swapchain, nullptr);
+    vkDestroySwapchainKHR(m_device.device, m_swapchain, nullptr);
 
   init_swapchain();
   create_images();
@@ -173,8 +171,8 @@ void Swapchain::reinit_swapchain() {
 
 const Image& Swapchain::acquire_image(VkSemaphore swapchain_sem) {
   VkResult res_;
-  res_ = vkAcquireNextImageKHR(m_device, m_swapchain, UINT64_MAX, swapchain_sem,
-                               VK_NULL_HANDLE, &m_acquired_idx);
+  res_ = vkAcquireNextImageKHR(m_device.device, m_swapchain, UINT64_MAX,
+                               swapchain_sem, VK_NULL_HANDLE, &m_acquired_idx);
   if (res_ == VK_ERROR_OUT_OF_DATE_KHR) {
     m_is_swapchain_dirty = true;
   } else if (res_ != VK_SUCCESS && res_ != VK_SUBOPTIMAL_KHR) {
@@ -183,7 +181,7 @@ const Image& Swapchain::acquire_image(VkSemaphore swapchain_sem) {
   return m_images[m_acquired_idx];
 }
 
-void Swapchain::present(VkQueue queue, VkSemaphore wait_sem) {
+void Swapchain::present(VkSemaphore wait_sem) {
   VkPresentInfoKHR info = {
       .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
       .waitSemaphoreCount = 1,
@@ -193,7 +191,7 @@ void Swapchain::present(VkQueue queue, VkSemaphore wait_sem) {
       .pImageIndices = &m_acquired_idx,
   };
 
-  VkResult res_ = vkQueuePresentKHR(queue, &info);
+  VkResult res_ = vkQueuePresentKHR(m_device.present_queue, &info);
   if (res_ == VK_ERROR_OUT_OF_DATE_KHR || res_ == VK_SUBOPTIMAL_KHR) {
     m_is_swapchain_dirty = true;
   } else if (res_ != VK_SUCCESS) {

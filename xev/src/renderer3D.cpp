@@ -58,7 +58,7 @@ void Renderer3D::draw(TaskGraph& tGraph,
   m_meshInfos.clear();
   m_skinningInfos.clear();
 
-  bool isAnimated = m_numBones[currFrameIdx] == 0;
+  bool hasBones = m_numBones[currFrameIdx] > 0;
 
   for (uint32_t i = 0; i < scene.meshes.size(); ++i) {
     const auto& mesh = scene.meshes[i];
@@ -70,7 +70,7 @@ void Renderer3D::draw(TaskGraph& tGraph,
         .materialId = mesh.get_material_id(),
     });
 
-    if (isAnimated || !mesh.is_skinned()) continue;
+    if (!hasBones || !mesh.is_skinned()) continue;
 
     m_skinningInfos.push_back({
         .boneTransforms = m_bufArrBoneTransforms.get_addr(currFrameIdx),
@@ -99,10 +99,11 @@ void Renderer3D::draw(TaskGraph& tGraph,
           {colorImageId, TaskResourceFlag::WRITE_COLOR_ATTACHMENT},
           {depthImageId, TaskResourceFlag::WRITE_DEPTH_ATTACHMENT},
       },
-      [this, &desc_set, &scene, &camera, width,
-       height](VkCommandBuffer cmdbuf) {
+      [this, &desc_set, &scene, &camera, width, height, currFrameIdx,
+       hasBones](VkCommandBuffer cmdbuf) {
         desc_set.bind(cmdbuf, m_pipeMesh.layout);
-        m_pipeMesh.draw(cmdbuf, scene, camera, m_meshInfos, width, height);
+        m_pipeMesh.draw(cmdbuf, scene, camera, m_meshInfos, width, height,
+                        currFrameIdx, hasBones);
       });
 }
 

@@ -10,7 +10,6 @@
 #include <xev/global_descriptor_set.h>
 #include <xev/hot_exec.h>
 #include <xev/network/client.h>
-#include <xev/network/network.h>
 #include <xev/pipeline_manager.h>
 #include <xev/renderer2D.h>
 #include <xev/renderer3D.h>
@@ -35,15 +34,7 @@ Game::Game() : m_running(true) {
                                         : std::filesystem::current_path();
 
   m_engine = std::make_unique<xev::Engine>(m_window->get_native());
-  m_engine->init_file_system();
   m_engine->fileSys->mount(xev::LooseMount{basePath / "assets"});
-  m_engine->init_swapchain();
-  m_engine->init_resource_manager();
-  m_engine->init_hot_exec();
-  m_engine->init_global_descriptor_set();
-  m_engine->init_pipeline_manager();
-  m_engine->init_frame_context();
-  m_engine->init_network();
 
   m_renderer3D = std::make_unique<xev::Renderer3D>(
       *m_engine->pipelineManager, *m_engine->resourceManager,
@@ -65,6 +56,8 @@ Game::Game() : m_running(true) {
 
 Game::~Game() {
   if (m_client) m_client->disconnect();
+
+  m_engine->wait_idle();
 
   if (m_scene && m_scene->on_device()) {
     m_scene->destroy(*m_engine->resourceManager);

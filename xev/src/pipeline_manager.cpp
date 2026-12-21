@@ -1,3 +1,4 @@
+#include <xev/private/device.h>
 #include <xev/filesystem/fs.h>
 #include <xev/logger.h>
 #include <xev/pipeline/mesh.h>
@@ -7,6 +8,13 @@
 #include <vector>
 
 namespace xev {
+
+PipelineManager::PipelineManager(const Device& device,
+                                 VkDescriptorSetLayout descSetLayout,
+                                 FileSystem& fileSys)
+    : m_device(device.device),
+      m_descSetLayout(descSetLayout),
+      m_fileSys(fileSys) {}
 
 void PipelineManager::create(RenderPipeline& pipe) {
   VkPushConstantRange pushConstRange = {

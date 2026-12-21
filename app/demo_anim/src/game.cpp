@@ -17,6 +17,7 @@
 #include <xev/resource/scene.h>
 #include <xev/resource_manager.h>
 #include <xev/ui/font.h>
+#include <xev/ui/imgui.h>
 #include <xev/window.h>
 
 #include "character.h"
@@ -35,14 +36,7 @@ Game::Game() : m_running(true) {
   m_assetsPath = basePath / "assets";
 
   m_engine = std::make_unique<xev::Engine>(m_window->get_native());
-  m_engine->init_file_system();
   m_engine->fileSys->mount(xev::LooseMount{m_assetsPath});
-  m_engine->init_swapchain();
-  m_engine->init_resource_manager();
-  m_engine->init_hot_exec();
-  m_engine->init_global_descriptor_set();
-  m_engine->init_pipeline_manager();
-  m_engine->init_frame_context();
 
   m_renderer3D = std::make_unique<xev::Renderer3D>(
       *m_engine->pipelineManager, *m_engine->resourceManager,
@@ -57,12 +51,16 @@ Game::Game() : m_running(true) {
 
   m_font->bind(*m_engine->globalDescriptorSet, 0);
 
+  m_engine->add_ext<xev::Imgui>(m_window->get_native(),
+                                m_engine->frameContext->get_num_frames());
+
   m_gui = std::make_unique<GUI>(static_cast<float>(m_window->width()),
                                 static_cast<float>(m_window->height()),
                                 *m_renderer2D, *m_font);
 }
 
 Game::~Game() {
+  m_engine->wait_idle();
   if (m_scene && m_scene->on_device()) {
     m_scene->destroy(*m_engine->resourceManager);
   }
@@ -94,6 +92,12 @@ void Game::handle_input(std::atomic<bool>& sceneReady) {
         m_isMouseCaptured = !m_isMouseCaptured;
         SDL_SetWindowRelativeMouseMode(m_window->get_native(),
                                        m_isMouseCaptured);
+      }
+      if (event.key.key == SDLK_2 && m_state == GameState::Gameplay &&
+          m_registry.valid(m_player)) {
+        auto& anim = m_registry.get<ecs::com::Animation>(m_player);
+        anim.state = ecs::com::AnimState::DANCING;
+        anim.time = 0.0f;
       }
     }
     if (event.type == SDL_EVENT_MOUSE_MOTION && m_isMouseCaptured) {
@@ -140,10 +144,13 @@ void Game::render(std::atomic<bool>& sceneReady) {
     }
     case GameState::Gameplay: {
       if (m_scene && m_scene->on_device()) {
-        m_renderer3D->draw(
-            m_taskGraph, colorId, depthId, *m_engine->globalDescriptorSet,
-            *m_scene, m_scene->active_cam, output_color.width,
-            output_color.height, m_engine->frameContext->get_current_index());
+        const uint32_t frameIdx = m_engine->frameContext->get_current_index();
+        ecs::sys::animation(m_registry, *m_scene, *m_renderer3D, frameIdx,
+                            m_dt);
+        m_renderer3D->draw(m_taskGraph, colorId, depthId,
+                           *m_engine->globalDescriptorSet, *m_scene,
+                           m_scene->active_cam, output_color.width,
+                           output_color.height, frameIdx);
       }
       m_gui->draw_gameplay();
       break;
@@ -181,12 +188,11 @@ void Game::run() {
 
     switch (m_state) {
       case GameState::Gameplay: {
-        auto& playerTransform = m_registry.get<ecs::com::Transform>(m_player);
-        auto& playerMovement = m_registry.get<ecs::com::Movement>(m_player);
-        m_controller.update(m_dt, m_mouseRelX, m_mouseRelY,
-                            SDL_GetKeyboardState(nullptr), playerTransform,
-                            playerMovement, m_scene->active_cam);
-
+        ecs::Input input{SDL_GetKeyboardState(nullptr), m_mouseRelX,
+                         m_mouseRelY};
+        ecs::sys::control(m_registry, input);
+        ecs::sys::physics(m_registry, m_physics, m_dt);
+        ecs::sys::camera(m_registry, m_scene->active_cam);
         ecs::sys::transform(m_registry);
         ecs::sys::render_sync(m_registry, *m_scene);
         break;
@@ -195,7 +201,7 @@ void Game::run() {
         if (m_scene->on_device()) {
           m_state = GameState::Gameplay;
 
-          ecs::sys::init(m_registry, *m_scene, m_player, m_map);
+          ecs::sys::init(m_registry, *m_scene, m_physics, m_player, m_map);
 
           m_isMouseCaptured = true;
           SDL_SetWindowRelativeMouseMode(m_window->get_native(),

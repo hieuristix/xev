@@ -4,8 +4,8 @@
 #include <filesystem>
 #include <memory>
 
+#include <xev/physics.h>
 #include <xev/task_graph/task_graph.h>
-#include "controller.h"
 
 namespace xev {
 struct Window;
@@ -17,7 +17,6 @@ struct Font;
 }  // namespace xev
 
 struct GUI;
-struct Controller;
 
 enum struct GameState : uint8_t {
   Hauptmenu,
@@ -31,7 +30,6 @@ struct Game {
   void run();
   void render(std::atomic<bool>& scene_ready);
   void handle_input(std::atomic<bool>& scene_ready);
-  void update_camera();
 
  private:
   bool m_running{true};
@@ -46,9 +44,9 @@ struct Game {
   float m_mouseRelX{0.0f}, m_mouseRelY{0.0f};
   bool m_isMouseDown;
 
-  Controller m_controller;
   GameState m_state{GameState::Hauptmenu};
   entt::registry m_registry;
+  xev::Physics m_physics;
   entt::entity m_player;
   entt::entity m_map;
 

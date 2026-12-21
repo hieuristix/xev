@@ -10,7 +10,9 @@ void Mesh::draw(VkCommandBuffer cmdbuf,
                 const Camera& camera,
                 const std::vector<Mesh::DrawInfo>& drawInfos,
                 uint32_t width,
-                uint32_t height) {
+                uint32_t height,
+                uint32_t currFrameIdx,
+                bool useSkinned) {
   vkCmdBindPipeline(cmdbuf, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
 
   VkViewport viewport = {
@@ -46,8 +48,9 @@ void Mesh::draw(VkCommandBuffer cmdbuf,
         .modelMat = mesh.get_model_mat(),
         .camXYZ = camera.pos,
         .sceneBuffer = scene.bufScene.addr,
-        .vertexBuffer = mesh.is_skinned() ? mesh.get_skinned_vert_addr()
-                                          : mesh.get_vert_addr(),
+        .vertexBuffer = (useSkinned && mesh.is_skinned())
+                            ? mesh.get_skinned_vert_addr(currFrameIdx)
+                            : mesh.get_vert_addr(),
         .matID = mesh.get_material_id(),
     };
 

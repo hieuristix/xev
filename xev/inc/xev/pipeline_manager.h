@@ -4,15 +4,15 @@
 
 namespace xev {
 
+struct Device;
 struct RenderPipeline;
 struct ComputePipeline;
 struct FileSystem;
 
 struct PipelineManager {
-  PipelineManager(VkDevice device,
+  PipelineManager(const Device& device,
                   VkDescriptorSetLayout descSetLayout,
-                  FileSystem& fileSys)
-      : m_device(device), m_descSetLayout(descSetLayout), m_fileSys(fileSys) {}
+                  FileSystem& fileSys);
 
   PipelineManager(const PipelineManager&) = delete;
   PipelineManager& operator=(const PipelineManager&) = delete;

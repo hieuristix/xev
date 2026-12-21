@@ -8,6 +8,7 @@
 
 namespace xev {
 
+struct Device;
 struct Buffer;
 struct Arena;
 struct Image;
@@ -15,10 +16,7 @@ struct HotExec;
 struct FileSystem;
 
 struct ResourceManager {
-  ResourceManager(VkInstance instance,
-                  VkPhysicalDevice physical_device,
-                  VkDevice device,
-                  const FileSystem& fileSys);
+  ResourceManager(const Device& device);
   ~ResourceManager();
 
   ResourceManager(const ResourceManager&) = delete;
@@ -28,7 +26,7 @@ struct ResourceManager {
 
   void alloc(Image& img) const;
   void free(Image& img) const;
-  void load(Image& img, std::string path) const;
+  void load(Image& img, const FileSystem& fileSys, std::string path) const;
   void upload(const HotExec& hotExec,
               const std::vector<Buffer>& dsts,
               const std::vector<void*>& srcs,
@@ -50,11 +48,7 @@ struct ResourceManager {
   VkDevice m_device{VK_NULL_HANDLE};
   VmaAllocator m_allocator{nullptr};
 
-  const FileSystem& m_fileSys;
-
-  void init_allocator(VkInstance instance,
-                      VkPhysicalDevice physical_device,
-                      VkDevice device);
+  void init_allocator(const Device& device);
 };
 
 }  // namespace xev
