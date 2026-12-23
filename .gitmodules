@@ -1,6 +1,7 @@
 [submodule "ext/imgui"]
 	path = ext/imgui
 	url = https://github.com/ocornut/imgui.git
+	branch = docking
 [submodule "ext/sdl3"]
 	path = ext/sdl3
 	url = https://github.com/libsdl-org/SDL.git
