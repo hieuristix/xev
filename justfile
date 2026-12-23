@@ -3,7 +3,7 @@ config mode="--dev":
     cmake -S . -B build/$m \
       -DCMAKE_BUILD_TYPE=$([ "$m" = "debug" ] && echo Debug || echo Release) \
       -DXEV_DEV=$([ "$m" = "prod" ] && echo OFF || echo ON) \
-      -DMAKE_APP_DEMO=ON -DMAKE_APP_CHOO=ON -DMAKE_APP_DEMO_ANIM=ON -DMAKE_TOOL_PAXER=ON -DMAKE_TOOL_BINDER=ON
+      -DMAKE_APP_DEMO=ON -DMAKE_APP_CHOO=ON -DMAKE_APP_DEMO_ANIM=ON -DMAKE_APP_EDITOR=ON -DMAKE_TOOL_PAXER=ON -DMAKE_TOOL_BINDER=ON
 
 make target mode="--dev":
     @m={{ trim_start_matches(mode, "--") }}; \
