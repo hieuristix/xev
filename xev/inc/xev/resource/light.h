@@ -1,6 +1,7 @@
 // should be in sync with src/shaders/light.slang
 
 #pragma once
+#include <cstdint>
 #include <glm/glm.hpp>
 
 namespace xev {
@@ -12,7 +13,7 @@ enum LightType {
 };
 
 // in-sync with /shaders/light.slang
-struct  LightGPU {
+struct LightGPU {
   uint32_t type;
   glm::vec3 position;
   glm::vec3 direction;
@@ -22,19 +23,6 @@ struct  LightGPU {
   float intensity;
   glm::vec2 offset;
   uint32_t shadowmap_id;
-};
-
-struct Light {
-  std::string name;
-  LightType type{LightType::POINT};
-  glm::vec3 position{0.0f, 0.0f, 0.0f};
-  glm::vec3 direction{0.0f, 0.0f, 1.0f};
-  glm::vec3 color{1.0f, 1.0f, 1.0f};
-
-  float range{5.0f};
-  float intensity{1.0f};
-  glm::vec2 offset{0.0f, 0.0f};
-  uint32_t shadowmap_id{0};
 };
 
 }  // namespace xev
