@@ -1,3 +1,11 @@
 BasedOnStyle: Chromium
 ColumnLimit: 80
 AllowShortIfStatementsOnASingleLine: WithoutElse
+AlignConsecutiveAssignments:
+  Enabled: true
+  AcrossEmptyLines: false
+  AcrossComments: false
+  AlignCompound: false
+  PadOperators: true
+MaxEmptyLinesToKeep: 1
+SeparateDefinitionBlocks: Always
