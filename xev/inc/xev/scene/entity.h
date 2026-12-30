@@ -23,7 +23,7 @@ struct Entity {
   bool operator==(const Entity& o) const { return id == o.id && reg == o.reg; }
 
   template <typename T, typename... Args>
-  T& add(Args&&... args) const {
+  decltype(auto) add(Args&&... args) const {
     return reg->emplace_or_replace<T>(id, std::forward<Args>(args)...);
   }
 

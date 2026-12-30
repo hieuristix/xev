@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -45,6 +46,7 @@ struct Scene {
   Entity find(uint64_t uuid);
   void set_parent(Entity child, Entity parent);
   void destroy(Entity e);
+  void clear_entities();
   void clear();
 
   template <typename... Ts>
@@ -79,6 +81,7 @@ struct Scene {
       std::vector<std::pair<entt::entity, entt::entity>>& remap);
 
   uint64_t m_uuidCounter = 1;
+  std::unordered_map<uint64_t, entt::entity> m_uuidMap;
 };
 
 }  // namespace xev
