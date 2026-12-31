@@ -1,3 +1,8 @@
+#ifdef XEV_DEV
+#include <imgui.h>
+#include <xev/resource/scene.h>
+#include <xev/ui/imgui.h>
+#endif
 #include <xev/logger.h>
 
 #include "game.h"
@@ -61,3 +66,22 @@ void GUI::draw_gameplay() {
         [&] { layout.text("Demo Anim (Single Player)", 1.0f); });
   });
 }
+
+#ifdef XEV_DEV
+void GUI::draw_debug(xev::Imgui& imgui,
+                     xev::TaskGraph& tGraph,
+                     uint32_t colorId,
+                     xev::Scene* scene) {
+  if (!m_showDebug) return;
+  imgui.draw(tGraph, colorId, [&] {
+    ImGui::Begin("Debug");
+    if (scene && scene->on_device() &&
+        ImGui::Checkbox("wireframe", &m_showWireframe)) {
+      auto mode = m_showWireframe ? xev::WireframeMode::OVERLAY
+                                  : xev::WireframeMode::NONE;
+      for (auto& mesh : scene->meshes) mesh.wireframeMode = mode;
+    }
+    ImGui::End();
+  });
+}
+#endif

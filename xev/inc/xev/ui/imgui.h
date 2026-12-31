@@ -1,9 +1,11 @@
 #pragma once
 #include <cstdint>
+#include <functional>
 
 #include <xev/volk.h>
 
 struct SDL_Window;
+union SDL_Event;
 
 namespace xev {
 
@@ -15,8 +17,10 @@ struct Imgui {
   Imgui(const Imgui&) = delete;
   Imgui& operator=(const Imgui&) = delete;
 
-  void new_frame() const;
-  void draw(TaskGraph& tGraph, uint32_t colorImageId) const;
+  bool process_event(const SDL_Event& event) const;
+  void draw(TaskGraph& tGraph,
+            uint32_t colorImageId,
+            const std::function<void()>& build) const;
 
  private:
   friend struct Engine;

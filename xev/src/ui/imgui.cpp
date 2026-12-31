@@ -51,13 +51,18 @@ Imgui::~Imgui() {
   ::ImGui::DestroyContext();
 }
 
-void Imgui::new_frame() const {
+bool Imgui::process_event(const SDL_Event& event) const {
+  return ImGui_ImplSDL3_ProcessEvent(&event);
+}
+
+void Imgui::draw(TaskGraph& tGraph,
+                 uint32_t colorImageId,
+                 const std::function<void()>& build) const {
   ImGui_ImplVulkan_NewFrame();
   ImGui_ImplSDL3_NewFrame();
   ::ImGui::NewFrame();
-}
 
-void Imgui::draw(TaskGraph& tGraph, uint32_t colorImageId) const {
+  build();
   ::ImGui::Render();
   tGraph.track_task(
       {}, {{colorImageId, TaskResourceFlag::WRITE_COLOR_ATTACHMENT}},

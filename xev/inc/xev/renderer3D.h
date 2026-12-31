@@ -1,10 +1,17 @@
 #pragma once
-#include <span>
+#include <array>
+#include <cstdint>
+#include <utility>
+#include <vector>
+
+#include <entt/entt.hpp>
 
 #include <xev/frame_context.h>
 #include <xev/pipeline/mesh.h>
 #include <xev/pipeline/skinning.h>
+#include <xev/resource/arena.h>
 #include <xev/resource/buffer_array.h>
+#include <xev/resource/material.h>
 #include <xev/volk.h>
 
 namespace xev {
@@ -12,50 +19,67 @@ namespace xev {
 struct Scene;
 struct Camera;
 struct PipelineManager;
+struct ResourceManager;
 struct GlobalDescriptorSet;
 struct TaskGraph;
 
+// renderer3d buffer capacity limits (per frame-in-flight slot)
+constexpr uint64_t FRAME_ARENA_SIZE   = 1ull << 20;  // 1 mb per frame
+constexpr uint64_t SKINNED_ARENA_SIZE = 8ull << 20;  // 8 mb per frame
+constexpr uint32_t MAX_MATERIALS      = 1024;
+
+// caller-owned gpu submission arenas, material buffer, and draw lists
+struct RenderBuffers {
+  std::vector<pipe::Mesh::DrawInfo> meshInfos;
+  std::vector<pipe::Skinning::DispatchInfo> skinningInfos;
+  std::vector<std::pair<entt::entity, VkDeviceAddress>> animBoneAddrs;
+  std::array<uint64_t, FrameContext::MAX_IN_FLIGHT> syncedMatVersion{};
+
+  // single buffer partitioned across MAX_IN_FLIGHT frame slots via reset_range
+  Arena frameArena{FrameContext::MAX_IN_FLIGHT * FRAME_ARENA_SIZE,
+                   VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT |
+                       VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                       VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+                   VMA_MEMORY_USAGE_AUTO};
+  Arena skinnedArena{FrameContext::MAX_IN_FLIGHT * SKINNED_ARENA_SIZE,
+                     VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                         VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+                     VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+
+  // persistent across frames so unchanged materials upload 0 bytes/frame
+  BufferArray materials{FrameContext::MAX_IN_FLIGHT,
+                        MAX_MATERIALS * sizeof(MaterialGPU),
+                        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                            VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+                        VMA_MEMORY_USAGE_AUTO};
+
+  void alloc(const ResourceManager& manager);
+  void free(const ResourceManager& manager);
+  void begin_frame(uint32_t frameIdx);
+};
+
+// stateless 3d render system: owns only pipelines, writes into caller's buffers
 struct Renderer3D {
-  Renderer3D(PipelineManager& pipelineManager,
-             ResourceManager& resourceManager,
-             uint32_t numFrameInFlight);
+  explicit Renderer3D(PipelineManager& pipelineManager);
   ~Renderer3D();
 
   void draw(TaskGraph& tGraph,
             uint32_t colorImageId,
             uint32_t depthImageId,
             const GlobalDescriptorSet& desc_set,
+            RenderBuffers& bufs,
             const Scene& scene,
             const Camera& camera,
             uint32_t width,
             uint32_t height,
             const uint32_t currFrameIdx = 0);
 
-  void upload_skinning(uint32_t currFrameIdx, std::span<const glm::mat4> data);
-
-  static constexpr uint32_t MAX_LIGHTS = 1000;
-  static constexpr uint32_t MAX_SHADOW_LIGHTS = 3;
-  static constexpr uint32_t MAX_BONES = 256;
-  static constexpr uint32_t MAX_ANIMATION_INSTANCE = 16;
-
  private:
-  void dispatch_skinning(VkCommandBuffer cmdbuf);
   void wait_skinning(VkCommandBuffer cmdbuf);
 
   PipelineManager& m_pipelineManager;
-  ResourceManager& m_resourceManager;
-
   pipe::Mesh m_pipeMesh;
-  std::vector<pipe::Mesh::DrawInfo> m_meshInfos;
-
   pipe::Skinning m_pipeSkinning;
-  std::vector<pipe::Skinning::DispatchInfo> m_skinningInfos;
-  BufferArray m_bufArrBoneTransforms{
-      FrameContext::MAX_IN_FLIGHT, MAX_BONES * sizeof(glm::mat4),
-      VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-          VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
-      VMA_MEMORY_USAGE_AUTO};
-  std::array<uint32_t, FrameContext::MAX_IN_FLIGHT> m_numBones{};
 };
 
 }  // namespace xev

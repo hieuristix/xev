@@ -199,6 +199,7 @@ void Device::init_logical_device() {
   VkPhysicalDeviceVulkan12Features vk12feat = {
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
       .pNext = &vk13feat,
+      .shaderInt8 = VK_TRUE,
       .descriptorIndexing = VK_TRUE,
       .descriptorBindingSampledImageUpdateAfterBind = VK_TRUE,
       .descriptorBindingStorageImageUpdateAfterBind = VK_TRUE,
@@ -206,11 +207,17 @@ void Device::init_logical_device() {
       .descriptorBindingVariableDescriptorCount = VK_TRUE,
       .runtimeDescriptorArray = VK_TRUE,
       .scalarBlockLayout = VK_TRUE,
+      .separateDepthStencilLayouts = VK_TRUE,
       .bufferDeviceAddress = VK_TRUE,
+  };
+  VkPhysicalDeviceVulkan11Features vk11feat = {
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
+      .pNext = &vk12feat,
+      .shaderDrawParameters = VK_TRUE,
   };
   VkPhysicalDeviceFeatures2 m_feat = {
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
-      .pNext = &vk12feat,
+      .pNext = &vk11feat,
       .features =
           {
               .imageCubeArray = VK_TRUE,
