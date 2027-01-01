@@ -4,78 +4,79 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <string>
 
-#include <xev/animation/math.h>
 #include <xev/camera.h>
 #include <xev/physics.h>
-#include <xev/renderer3D.h>
-#include <xev/resource/scene.h>
+#include <xev/scene/scene.h>
 
-#include "character.h"
 #include "ecs.h"
 
 namespace ecs::sys {
 
-void init(entt::registry& registry,
-          xev::Scene& scene,
-          xev::Physics& physics,
-          entt::entity& player,
-          entt::entity& map) {
-  registry.clear();
+void init(xev::Scene& scene, xev::Physics& physics, xev::Entity& player) {
+  player = scene.create("Player");
+  player.add<com::Player>();
+  player.add<com::Movement>();
+  player.add<com::OrbitCamera>();
 
-  player = registry.create();
-  registry.emplace<com::Player>(player);
-  registry.emplace<com::Transform>(player);
-  registry.emplace<com::Movement>(player);
-  registry.emplace<com::OrbitCamera>(player);
-  registry.emplace<com::Animation>(player);
   b3BodyId playerBody =
       physics.create_capsule({0.0f, -0.9f, 0.0f}, 0.35f, 0.55f, b3_dynamicBody);
-  registry.emplace<com::RigidBody>(player, playerBody,
-                                   glm::vec3(0.0f, 0.9f, 0.0f), false);
+  player.add<com::RigidBody>(playerBody, glm::vec3(0.0f, 0.9f, 0.0f), false);
 
-  map = registry.create();
-  registry.emplace<com::Transform>(map);
-  b3BodyId groundBody = physics.create_box(
-      {0.0f, 0.5f, 0.0f}, {50.0f, 0.5f, 50.0f}, b3_staticBody);
-  registry.emplace<com::RigidBody>(map, groundBody, glm::vec3(0.0f), false);
+  xev::Entity map     = scene.create("Map");
+  b3BodyId groundBody = physics.create_box({0.0f, 0.5f, 0.0f},
+                                           {50.0f, 0.5f, 50.0f}, b3_staticBody);
+  map.add<com::RigidBody>(groundBody, glm::vec3(0.0f), false);
 
-  // bind meshes to player or map
-  for (uint32_t i = 0; i < scene.meshes.size(); ++i) {
-    auto& mesh = scene.meshes[i];
-    const std::string& name = mesh.get_name();
+  // find the imported animator entity and link it to player
+  xev::Entity animEnt{};
+  for (auto [e, _] : scene.view<xev::Animator>().each()) {
+    animEnt = xev::Entity{e, &scene.registry};
+    break;
+  }
+  player.add<com::AnimStateComp>(com::AnimState::IDLE, animEnt);
 
-    // Hide any legacy player models (e.g. player.*, hieu.*, ngok.*)
-    bool isLegacyPlayer = name.rfind("player", 0) == 0 ||
+  // reparent imported mesh entities under player or map
+  for (auto [e, nameComp, tf, mr] :
+       scene.view<xev::Name, xev::Transform, xev::MeshRef>().each()) {
+    const std::string& name = nameComp.value;
+    bool isLegacyPlayer     = name.rfind("player", 0) == 0 ||
                           name.rfind("hieu", 0) == 0 ||
                           name.rfind("ngok", 0) == 0;
     if (isLegacyPlayer) {
-      // mesh.set_model_mat(glm::mat4(0.0f));
-      mesh.isVisible = false;
+      mr.visible = false;
       continue;
     }
 
     bool isMap = name.rfind("ground", 0) == 0 || name.rfind("Plane", 0) == 0 ||
                  name.rfind("map", 0) == 0 || name.rfind("Grid", 0) == 0;
 
-    auto e = registry.create();
-    if (!isMap) {
-      XEV_INFO(mesh.get_name());
-      registry.emplace<com::Mesh>(e, player, i, mesh.get_model_mat());
-    } else {
-      registry.emplace<com::Mesh>(e, map, i, mesh.get_model_mat());
+    // preserve imported world transform when reparenting non-skinned meshes
+    if (mr.animator == entt::null) {
+      const glm::mat4 w = tf.world;
+      tf.pos            = glm::vec3(w[3]);
+      tf.scale = {glm::length(glm::vec3(w[0])), glm::length(glm::vec3(w[1])),
+                  glm::length(glm::vec3(w[2]))};
+      if (tf.scale.x > 1e-6f && tf.scale.y > 1e-6f && tf.scale.z > 1e-6f) {
+        glm::mat3 r(glm::vec3(w[0]) / tf.scale.x, glm::vec3(w[1]) / tf.scale.y,
+                    glm::vec3(w[2]) / tf.scale.z);
+        tf.rot = glm::quat_cast(r);
+      }
     }
+
+    scene.set_parent(xev::Entity{e, &scene.registry}, isMap ? map : player);
   }
 }
 
-void control(entt::registry& registry, const Input& input) {
-  auto view = registry.view<com::Player, com::Transform, com::Movement,
-                            com::OrbitCamera>();
+void control(xev::Scene& scene, const Input& input) {
+  auto view =
+      scene
+          .view<com::Player, xev::Transform, com::Movement, com::OrbitCamera>();
   for (auto [entity, t, mov, cam] : view.each()) {
     cam.yaw += input.mouseRelX * cam.sensitivity;
     cam.pitch =
         std::clamp(cam.pitch + input.mouseRelY * cam.sensitivity, -0.8f, 0.5f);
 
-    // RDF (+X right, +Y down, +Z forward)
+    // rdf (+x right, +y down, +z forward)
     glm::vec3 camForward =
         glm::normalize(glm::vec3(std::sin(cam.yaw), 0.0f, std::cos(cam.yaw)));
     glm::vec3 camRight =
@@ -88,10 +89,10 @@ void control(entt::registry& registry, const Input& input) {
     if (input.keys[SDL_SCANCODE_A]) moveDir -= camRight;
 
     if (glm::length(moveDir) > 0.001f) {
-      moveDir = glm::normalize(moveDir);
+      moveDir      = glm::normalize(moveDir);
       mov.velocity = moveDir * mov.speed;
-      float angle = std::atan2(moveDir.x, -moveDir.z);
-      t.rot = glm::angleAxis(angle, glm::vec3(0.0f, -1.0f, 0.0f));
+      float angle  = std::atan2(moveDir.x, -moveDir.z);
+      t.rot        = glm::angleAxis(angle, glm::vec3(0.0f, -1.0f, 0.0f));
     } else {
       mov.velocity = glm::vec3(0.0f);
     }
@@ -99,14 +100,14 @@ void control(entt::registry& registry, const Input& input) {
   }
 }
 
-void physics(entt::registry& registry, xev::Physics& physics, float dt) {
-  // push movement intent into Box3D bodies
-  auto moveView = registry.view<com::Movement, com::RigidBody>();
+void physics(xev::Scene& scene, xev::Physics& physics, float dt) {
+  // push movement intent into box3d bodies
+  auto moveView = scene.view<com::Movement, com::RigidBody>();
   for (auto [entity, mov, rb] : moveView.each()) {
     if (B3_IS_NULL(rb.id)) continue;
     b3Vec3 vel = b3Body_GetLinearVelocity(rb.id);
-    vel.x = mov.velocity.x;
-    vel.z = mov.velocity.z;
+    vel.x      = mov.velocity.x;
+    vel.z      = mov.velocity.z;
     if (mov.wantJump) {
       mov.wantJump = false;
       if (vel.y >= -0.1f) {
@@ -122,8 +123,8 @@ void physics(entt::registry& registry, xev::Physics& physics, float dt) {
   // step simulation
   physics.step(dt);
 
-  // pull simulated poses back to Transform
-  auto syncView = registry.view<com::Transform, com::RigidBody>();
+  // pull simulated poses back to transform
+  auto syncView = scene.view<xev::Transform, com::RigidBody>();
   for (auto [entity, t, rb] : syncView.each()) {
     if (B3_IS_NULL(rb.id) || b3Body_GetType(rb.id) == b3_staticBody) continue;
     t.pos = physics.get_pos(rb.id) + rb.visualOffset;
@@ -131,8 +132,8 @@ void physics(entt::registry& registry, xev::Physics& physics, float dt) {
   }
 }
 
-void camera(entt::registry& registry, xev::Camera& activeCam) {
-  auto view = registry.view<com::Player, com::Transform, com::OrbitCamera>();
+void camera(xev::Scene& scene, xev::Camera& activeCam) {
+  auto view = scene.view<com::Player, xev::Transform, com::OrbitCamera>();
   for (auto [entity, t, cam] : view.each()) {
     glm::vec3 target = t.pos + cam.targetOffset;
     glm::vec3 offset =
@@ -142,77 +143,29 @@ void camera(entt::registry& registry, xev::Camera& activeCam) {
 
     activeCam.pos = target + offset;
 
-    glm::vec3 f = glm::normalize(target - activeCam.pos);
-    glm::vec3 r = glm::normalize(glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), f));
-    glm::vec3 d = glm::cross(f, r);
+    glm::vec3 f   = glm::normalize(target - activeCam.pos);
+    glm::vec3 r   = glm::normalize(glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), f));
+    glm::vec3 d   = glm::cross(f, r);
     activeCam.rot = glm::quat_cast(glm::mat3(r, d, f));
   }
 }
 
-void transform(entt::registry& registry) {
-  auto view = registry.view<com::Transform>();
-  for (auto [entity, t] : view.each()) {
-    t.world_mat =
-        glm::translate(glm::mat4(1.0f), t.pos) * glm::mat4_cast(t.rot);
-  }
-}
+void anim_state(xev::Scene& scene) {
+  for (auto [e, st, mov] :
+       scene.view<com::AnimStateComp, com::Movement>().each()) {
+    if (!st.animatorEntity.valid()) continue;
+    auto& anim = st.animatorEntity.get<xev::Animator>();
 
-void animation(entt::registry& registry,
-               const xev::Scene& scene,
-               xev::Renderer3D& renderer3D,
-               uint32_t frameIdx,
-               float dt) {
-  if (scene.skeletons.empty()) return;
-
-  auto view = registry.view<com::Animation, com::Movement>();
-  for (auto [entity, anim, movement] : view.each()) {
-    if (anim.skelIdx >= scene.skeletons.size()) continue;
-    const auto& skel = scene.skeletons[anim.skelIdx];
-    const size_t numBones = skel.parentIndices.size();
-    if (numBones == 0) continue;
-
-    const bool isMoving = glm::length(movement.velocity) > 0.001f;
-    if (isMoving) {
-      if (anim.state != com::AnimState::RUNNING) {
-        anim.state = com::AnimState::RUNNING;
-        anim.time = 0.0f;
-      }
-    } else if (anim.state == com::AnimState::RUNNING) {
-      anim.state = com::AnimState::IDLE;
-      anim.time = 0.0f;
+    const bool isMoving = glm::length(mov.velocity) > 0.001f;
+    if (isMoving && st.state != com::AnimState::RUNNING) {
+      st.state      = com::AnimState::RUNNING;
+      anim.actionId = (scene.actions.size() > 1) ? 1u : xev::INVALID_INDEX;
+      anim.time     = 0.0f;
+    } else if (!isMoving && st.state == com::AnimState::RUNNING) {
+      st.state      = com::AnimState::IDLE;
+      anim.actionId = xev::INVALID_INDEX;
+      anim.time     = 0.0f;
     }
-
-    anim.samplePose.resize(numBones);
-    anim.modelMats.resize(numBones);
-    anim.skinningMats.resize(numBones);
-
-    if (anim.state == com::AnimState::RUNNING && scene.actions.size() > 1) {
-      anim.time += dt;
-      scene.actions[1].sample(anim.time, anim.samplePose);
-    } else if (anim.state == com::AnimState::DANCING &&
-               scene.actions.size() > 2) {
-      anim.time += dt;
-      scene.actions[2].sample(anim.time, anim.samplePose);
-    } else {
-      std::copy(skel.boneLocal.begin(), skel.boneLocal.end(),
-                anim.samplePose.begin());
-    }
-
-    xev::forward_kinematics(anim.samplePose, skel.parentIndices,
-                            skel.invBindMats, anim.modelMats, anim.skinningMats,
-                            skel.rootTransform);
-    renderer3D.upload_skinning(frameIdx, anim.skinningMats);
-  }
-}
-
-void render_sync(entt::registry& registry, xev::Scene& scene) {
-  auto view = registry.view<com::Mesh>();
-  for (auto [entity, mesh_comp] : view.each()) {
-    if (!registry.valid(mesh_comp.owner)) continue;
-    if (mesh_comp.meshIdx >= scene.meshes.size()) continue;
-    const auto& parent = registry.get<com::Transform>(mesh_comp.owner);
-    scene.meshes[mesh_comp.meshIdx].set_model_mat(parent.world_mat *
-                                                  mesh_comp.localOffset);
   }
 }
 

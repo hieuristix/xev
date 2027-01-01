@@ -1,8 +1,10 @@
 #pragma once
-#include <xev/pipeline/pipeline.h>
 #include <cstdint>
-#include <glm/glm.hpp>
 #include <span>
+
+#include <glm/glm.hpp>
+
+#include <xev/pipeline/pipeline.h>
 
 namespace xev {
 struct Camera;
@@ -11,42 +13,47 @@ struct Camera;
 namespace xev::pipe {
 
 struct Mesh : public RenderPipeline {
-  // this is in-sync with shaders/mesh.slang
+  // in-sync with shaders/mesh.slang
   struct PushConst {
     glm::mat4 viewProj;
-    glm::mat4 modelMat;
     glm::vec3 camXYZ;
-#ifdef XEV_DEV
-    uint32_t wireframeMode;
-#endif
+    uint32_t padding;
     VkDeviceAddress sceneBuffer;
     VkDeviceAddress vertexBuffer;
+    VkDeviceAddress instanceBuffer;
 #ifdef XEV_DEV
     VkDeviceAddress indexBuffer;
 #endif
-    uint32_t matID;
-    uint32_t padding;
   };
+
+  // in-sync with shaders/mesh.slang (80 bytes, matches spir-v 16-byte stride)
+  struct InstanceData {
+    glm::mat4 modelMat{1.0f};
+    uint32_t matId = 0;
+#ifdef XEV_DEV
+    uint32_t wireframeMode = 0;
+    uint32_t pad0          = 0;
+    uint32_t pad1          = 0;
+#else
+    uint32_t pad0 = 0;
+    uint32_t pad1 = 0;
+    uint32_t pad2 = 0;
+#endif
+  };
+
+  static_assert(sizeof(PushConst) <= 128);
+  static_assert(sizeof(InstanceData) == 80);
 
   struct DrawInfo {
     VkDeviceAddress vertAddr = 0;
 #ifdef XEV_DEV
     VkDeviceAddress faceAddr = 0;
-    uint32_t wireframeMode   = 0;
 #else
     VkBuffer faceBuffer = VK_NULL_HANDLE;
 #endif
-    uint32_t faceCount = 0;
-    uint32_t matId     = 0;
-    glm::mat4 modelMat{1.0f};
-
-    bool operator<(const DrawInfo& other) const {
-#ifndef XEV_DEV
-      if (faceBuffer != other.faceBuffer) return faceBuffer < other.faceBuffer;
-#endif
-      if (matId != other.matId) return matId < other.matId;
-      return vertAddr < other.vertAddr;
-    }
+    VkDeviceAddress instanceAddr = 0;
+    uint32_t faceCount           = 0;
+    uint32_t instanceCount       = 0;
   };
 
   Mesh() {
