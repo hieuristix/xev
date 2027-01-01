@@ -11,16 +11,17 @@
 #include <xev/frame_context.h>
 #include <xev/global_descriptor_set.h>
 #include <xev/hot_exec.h>
+#include <xev/io/gltf.h>
 #include <xev/pipeline_manager.h>
 #include <xev/renderer2D.h>
 #include <xev/renderer3D.h>
-#include <xev/resource/scene.h>
 #include <xev/resource_manager.h>
+#include <xev/scene/scene.h>
+#include <xev/scene/systems.h>
 #include <xev/ui/font.h>
 #include <xev/ui/imgui.h>
 #include <xev/window.h>
 
-#include "character.h"
 #include "ecs.h"
 #include "game.h"
 #include "gui.h"
@@ -31,16 +32,17 @@ Game::Game() : m_running(true) {
   set_mouse_capture(false);
 
   const char* base = SDL_GetBasePath();
+
   std::filesystem::path basePath = base ? std::filesystem::path(base) / ".."
                                         : std::filesystem::current_path();
+
   m_assetsPath = basePath / "assets";
 
   m_engine = std::make_unique<xev::Engine>(m_window->get_native());
   m_engine->fileSys->mount(xev::LooseMount{m_assetsPath});
 
-  m_renderer3D = std::make_unique<xev::Renderer3D>(
-      *m_engine->pipelineManager, *m_engine->resourceManager,
-      m_engine->frameContext->get_num_frames());
+  m_renderer3D = std::make_unique<xev::Renderer3D>(*m_engine->pipelineManager);
+  m_renderBuffers.alloc(*m_engine->resourceManager);
   m_renderer2D = std::make_unique<xev::Renderer2D>(
       *m_engine->pipelineManager, *m_engine->resourceManager,
       m_engine->frameContext->get_num_frames());
@@ -49,7 +51,8 @@ Game::Game() : m_running(true) {
       *m_engine->resourceManager, *m_engine->hotExec, *m_engine->fileSys,
       "fonts/akkurat.bin", "fonts/akkurat.json");
 
-  m_font->bind(*m_engine->globalDescriptorSet, 0);
+  // use 1-arg bind so slot 0 is marked used in the descriptor free bitset
+  m_font->bind(*m_engine->globalDescriptorSet);
 
   m_engine->add_ext<xev::Imgui>(m_window->get_native(),
                                 m_engine->frameContext->get_num_frames());
@@ -61,8 +64,10 @@ Game::Game() : m_running(true) {
 
 Game::~Game() {
   m_engine->wait_idle();
-  if (m_scene && m_scene->on_device()) {
-    m_scene->destroy(*m_engine->resourceManager);
+  m_renderBuffers.free(*m_engine->resourceManager);
+  if (m_scene) {
+    m_scene->destroy_gpu(*m_engine->resourceManager,
+                         *m_engine->globalDescriptorSet);
   }
 }
 
@@ -73,10 +78,12 @@ void Game::set_mouse_capture(bool captured) {
 
 void Game::handle_input(std::atomic<bool>& sceneReady) {
   uint64_t now = SDL_GetTicks();
-  m_dt = static_cast<float>(now - m_tick) / 1000.0f;
+
+  m_dt   = static_cast<float>(now - m_tick) / 1000.0f;
   m_tick = now;
 
   uint32_t mouseButtons = SDL_GetMouseState(&m_mouseX, &m_mouseY);
+
   m_isMouseDown = (mouseButtons & SDL_BUTTON_LMASK) != 0;
 
   // input handling
@@ -103,10 +110,14 @@ void Game::handle_input(std::atomic<bool>& sceneReady) {
         if (m_state == GameState::Gameplay) set_mouse_capture(!open);
       }
       if (event.key.key == SDLK_2 && m_state == GameState::Gameplay &&
-          m_registry.valid(m_player)) {
-        auto& anim = m_registry.get<ecs::com::Animation>(m_player);
-        anim.state = ecs::com::AnimState::DANCING;
-        anim.time = 0.0f;
+          m_player) {
+        auto& st = m_player.get<ecs::com::AnimStateComp>();
+        st.state = ecs::com::AnimState::DANCING;
+        if (st.animatorEntity.valid() && m_scene->actions.size() > 2) {
+          auto& anim    = st.animatorEntity.get<xev::Animator>();
+          anim.actionId = 2;
+          anim.time     = 0.0f;
+        }
       }
     }
     if (event.type == SDL_EVENT_MOUSE_MOTION && m_isMouseCaptured) {
@@ -131,11 +142,11 @@ void Game::render(std::atomic<bool>& sceneReady) {
   uint32_t depthId = m_taskGraph.track_image(output_depth);
 
   auto check_scene = [&] {
-    if (!m_scene->on_device() && sceneReady.load(std::memory_order_acquire)) {
-      m_scene->alloc(*m_engine->resourceManager);
-      m_scene->upload(*m_engine->resourceManager, *m_engine->hotExec);
-      m_scene->bind(*m_engine->globalDescriptorSet);
+    if (!m_sceneSynced && sceneReady.load(std::memory_order_acquire)) {
+      m_scene->sync_gpu(*m_engine->resourceManager, *m_engine->hotExec,
+                        *m_engine->globalDescriptorSet);
       m_scene->active_cam.set_aspect(m_window->get_aspect());
+      m_sceneSynced = true;
     }
   };
 
@@ -148,17 +159,16 @@ void Game::render(std::atomic<bool>& sceneReady) {
     }
     case GameState::Loading: {
       check_scene();
-      if (!m_scene->on_device()) m_gui->draw_loading_screen();
+      if (!m_sceneSynced) m_gui->draw_loading_screen();
       break;
     }
     case GameState::Gameplay: {
-      if (m_scene && m_scene->on_device()) {
+      if (m_scene && m_sceneSynced) {
         const uint32_t frameIdx = m_engine->frameContext->get_current_index();
-        ecs::sys::animation(m_registry, *m_scene, *m_renderer3D, frameIdx,
-                            m_dt);
+        m_renderBuffers.begin_frame(frameIdx);
         m_renderer3D->draw(m_taskGraph, colorId, depthId,
-                           *m_engine->globalDescriptorSet, *m_scene,
-                           m_scene->active_cam, output_color.width,
+                           *m_engine->globalDescriptorSet, m_renderBuffers,
+                           *m_scene, m_scene->active_cam, output_color.width,
                            output_color.height, frameIdx);
       }
       m_gui->draw_gameplay();
@@ -183,14 +193,14 @@ void Game::run() {
   if (!m_running) return;
 
   m_scene = std::make_unique<xev::Scene>();
-  std::atomic<bool> sceneReady;
+  std::atomic<bool> sceneReady{false};
 
   std::thread scene_loader([this, &sceneReady]() {
     std::string glbPath = "models/player_anim.glb";
     if (!std::filesystem::exists(m_assetsPath / glbPath)) {
       glbPath = "models/player.glb";
     }
-    m_scene->load_gltf(*m_engine->fileSys, glbPath, 1);
+    xev::io::load_gltf(*m_engine->fileSys, glbPath, *m_scene);
     sceneReady.store(true, std::memory_order_release);
   });
 
@@ -201,19 +211,18 @@ void Game::run() {
       case GameState::Gameplay: {
         ecs::Input input{SDL_GetKeyboardState(nullptr), m_mouseRelX,
                          m_mouseRelY};
-        ecs::sys::control(m_registry, input);
-        ecs::sys::physics(m_registry, m_physics, m_dt);
-        ecs::sys::camera(m_registry, m_scene->active_cam);
-        ecs::sys::transform(m_registry);
-        ecs::sys::render_sync(m_registry, *m_scene);
+        ecs::sys::control(*m_scene, input);
+        ecs::sys::physics(*m_scene, m_physics, m_dt);
+        ecs::sys::camera(*m_scene, m_scene->active_cam);
+        ecs::sys::anim_state(*m_scene);
+        xev::sys::update_transforms(*m_scene);
+        xev::sys::update_animations(*m_scene, m_dt);
         break;
       }
       case GameState::Loading: {
-        if (m_scene->on_device()) {
+        if (m_sceneSynced) {
           m_state = GameState::Gameplay;
-
-          ecs::sys::init(m_registry, *m_scene, m_physics, m_player, m_map);
-
+          ecs::sys::init(*m_scene, m_physics, m_player);
           set_mouse_capture(true);
         }
         break;

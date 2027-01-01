@@ -30,6 +30,22 @@ constexpr uint32_t MAX_MATERIALS      = 1024;
 
 // caller-owned gpu submission arenas, material buffer, and draw lists
 struct RenderBuffers {
+  // scratch per-entity entry sorted and collapsed into meshInfos
+  struct DrawItem {
+    VkDeviceAddress vertAddr = 0;
+#ifdef XEV_DEV
+    VkDeviceAddress faceAddr = 0;
+#else
+    VkBuffer faceBuffer = VK_NULL_HANDLE;
+#endif
+    uint32_t faceCount = 0;
+    pipe::Mesh::InstanceData instance;
+
+    bool same_mesh(const DrawItem& other) const;
+    bool operator<(const DrawItem& other) const;
+  };
+
+  std::vector<DrawItem> drawItems;
   std::vector<pipe::Mesh::DrawInfo> meshInfos;
   std::vector<pipe::Skinning::DispatchInfo> skinningInfos;
   std::vector<std::pair<entt::entity, VkDeviceAddress>> animBoneAddrs;

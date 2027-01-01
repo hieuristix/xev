@@ -18,31 +18,43 @@ struct VertexIn {
   float2 uv;
 };
 
+struct InstanceData {
+  column_major float4x4 model_mat;
+  uint32_t mat_id;
+#ifdef XEV_DEV
+  uint32_t wireframe_mode;
+  uint32_t pad0;
+  uint32_t pad1;
+#else
+  uint32_t pad0;
+  uint32_t pad1;
+  uint32_t pad2;
+#endif
+};
+
 struct VertexOut {
   float4 position : SV_POSITION;
   float3 normal;
   float2 uv;
   uint32_t face_id : PRIMITIVE_ID;
   float3 pix_xyz;
+  nointerpolation uint32_t mat_id;
 #ifdef XEV_DEV
   float3 bary;
+  nointerpolation uint32_t wireframe_mode;
 #endif
 };
 
 struct PushConstants {
   column_major float4x4 view_proj;
-  column_major float4x4 model_mat;
   float3 cam_xyz;
-#ifdef XEV_DEV
-  uint32_t wireframe_mode;
-#endif
+  uint32_t padding;
   Scene* scene_ptr;
   VertexIn* vert_ptr;
+  InstanceData* instances;
 #ifdef XEV_DEV
   uint32_t* index_ptr;
 #endif
-  uint32_t mat_id;
-  uint32_t padding;
 };
 
 [[vk::push_constant]]
@@ -57,7 +69,7 @@ static const float3 baryCoords[3] = {
 #endif
 
 [shader("vertex")]
-VertexOut main(uint32_t vid : SV_VertexID) {
+VertexOut main(uint32_t vid : SV_VertexID, uint32_t iid : SV_InstanceID) {
   VertexOut vo;
 #ifdef XEV_DEV
   uint32_t idx = pc.index_ptr[vid];
@@ -65,14 +77,17 @@ VertexOut main(uint32_t vid : SV_VertexID) {
 #else
   VertexIn vi = pc.vert_ptr[vid];
 #endif
-  float4 world_pos = mul(pc.model_mat, float4(vi.position, 1.0));
+  InstanceData inst = pc.instances[iid];
+  float4 world_pos = mul(inst.model_mat, float4(vi.position, 1.0));
   vo.position = mul(pc.view_proj, world_pos);
-  vo.normal = normalize(mul((float3x3)pc.model_mat, vi.normal));
+  vo.normal = normalize(mul((float3x3)inst.model_mat, vi.normal));
   vo.uv = vi.uv;
   vo.face_id = vid / 3;
   vo.pix_xyz = world_pos.xyz;
+  vo.mat_id = inst.mat_id;
 #ifdef XEV_DEV
   vo.bary = baryCoords[vid % 3];
+  vo.wireframe_mode = inst.wireframe_mode;
 #endif
   return vo;
 }
@@ -90,24 +105,24 @@ float4 main(VertexOut vo): SV_TARGET {
   float b = vo.normal.z * 0.5 + 0.5;
   return float4(r, g, b, 1.0);
 #elif defined(DEBUG_MESH_ALBEDO)
-  Material mat = pc.scene_ptr->materials[pc.mat_id];
+  Material mat = pc.scene_ptr->materials[vo.mat_id];
   float3 diffuse = sample2DLinear(mat.albedo_texid, vo.uv).rgb;
   return float4(diffuse, 1.0);
 #else
 #ifdef XEV_DEV
   float edgeFactor = 1.0;
-  if (pc.wireframe_mode != 0) {
+  if (vo.wireframe_mode != 0) {
     float3 d = fwidth(vo.bary);
     float3 f = smoothstep(float3(0.0), d * 1.5, vo.bary);
     edgeFactor = min(min(f.x, f.y), f.z);
-    if (pc.wireframe_mode == 2) {
+    if (vo.wireframe_mode == 2) {
       if (edgeFactor > 0.5) discard;
       return float4(0.0, 1.0, 0.4, 1.0);
     }
   }
 #endif
 
-  Material mat = pc.scene_ptr->materials[pc.mat_id];
+  Material mat = pc.scene_ptr->materials[vo.mat_id];
   float3 base_color = float3(mat.albedo.xyz) / 255.0f;
   float3 diffuse = base_color * sample2DLinear(mat.albedo_texid, vo.uv).rgb;
   float4 metallic_roughness = sample2DLinear(mat.metallic_roughness_texid, vo.uv);
@@ -143,7 +158,7 @@ float4 main(VertexOut vo): SV_TARGET {
   color = pow(color, float3(1.0 / 2.2));
 
 #ifdef XEV_DEV
-  if (pc.wireframe_mode == 1) {
+  if (vo.wireframe_mode == 1) {
     color = lerp(float3(0.0, 1.0, 0.4), color, edgeFactor);
   }
 #endif

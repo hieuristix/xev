@@ -238,6 +238,9 @@ void parse_animations(const tinygltf::Model& model, Scene& scene) {
     skel.parentIndices.resize(numBone);
     skel.boneLocal.resize(numBone);
     skel.invBindMats.resize(numBone, glm::mat4(1.0f));
+#ifdef XEV_DEV
+    skel.boneNames.resize(numBone);
+#endif
 
     for (uint16_t b = 0; b < numBone; ++b) {
       const int boneNodeIdx = gltfSkin.joints[b];
@@ -245,6 +248,9 @@ void parse_animations(const tinygltf::Model& model, Scene& scene) {
       const int pIdx        = parentLookup[boneNodeIdx];
       skel.parentIndices[b] =
           (pIdx < 0) ? BONE_NO_PARENT : jointNode2bone[pIdx];
+#ifdef XEV_DEV
+      skel.boneNames[b] = bn.name;
+#endif
 
       Sim3& bind = skel.boneLocal[b];
       if (bn.translation.size() == 3)

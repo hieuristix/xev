@@ -43,18 +43,15 @@ void Mesh::draw(VkCommandBuffer cmdbuf,
 #endif
 
     PushConst push_const = {
-        .viewProj = view_proj,
-        .modelMat = info.modelMat,
-        .camXYZ   = camera.pos,
-#ifdef XEV_DEV
-        .wireframeMode = info.wireframeMode,
-#endif
-        .sceneBuffer  = sceneBufAddr,
-        .vertexBuffer = info.vertAddr,
+        .viewProj       = view_proj,
+        .camXYZ         = camera.pos,
+        .padding        = 0,
+        .sceneBuffer    = sceneBufAddr,
+        .vertexBuffer   = info.vertAddr,
+        .instanceBuffer = info.instanceAddr,
 #ifdef XEV_DEV
         .indexBuffer = info.faceAddr,
 #endif
-        .matID = info.matId,
     };
 
     vkCmdPushConstants(
@@ -62,9 +59,9 @@ void Mesh::draw(VkCommandBuffer cmdbuf,
         VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
         sizeof(PushConst), &push_const);
 #ifdef XEV_DEV
-    vkCmdDraw(cmdbuf, info.faceCount * 3, 1, 0, 0);
+    vkCmdDraw(cmdbuf, info.faceCount * 3, info.instanceCount, 0, 0);
 #else
-    vkCmdDrawIndexed(cmdbuf, info.faceCount * 3, 1, 0, 0, 0);
+    vkCmdDrawIndexed(cmdbuf, info.faceCount * 3, info.instanceCount, 0, 0, 0);
 #endif
   }
 }

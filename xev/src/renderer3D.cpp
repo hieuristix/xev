@@ -55,11 +55,11 @@ VkDeviceAddress queue_skinning(RenderBuffers& bufs,
   return outAddr;
 }
 
-// queue visible drawables, queue skinning, and sort this draw call's slice
+// queue visible drawables, queue skinning, and sort to group matching meshes
 void queue_draws(RenderBuffers& bufs,
                  const Scene& scene,
                  const Camera& camera) {
-  const size_t meshOffset = bufs.meshInfos.size();
+  bufs.drawItems.clear();
   bufs.animBoneAddrs.clear();
 
   for (auto [e, tf, mr] : scene.view<Transform, MeshRef>().each()) {
@@ -75,21 +75,59 @@ void queue_draws(RenderBuffers& bufs,
       }
     }
 
-    bufs.meshInfos.push_back({
+    bufs.drawItems.push_back({
         .vertAddr = vertAddr,
 #ifdef XEV_DEV
-        .faceAddr      = mesh.get_face_addr(),
-        .wireframeMode = static_cast<uint32_t>(mr.wireframe),
+        .faceAddr = mesh.get_face_addr(),
 #else
         .faceBuffer = mesh.get_face_buffer(),
 #endif
         .faceCount = mesh.get_face_count(),
-        .matId     = (mr.matId < scene.materials.size()) ? mr.matId : 0u,
-        .modelMat  = tf.world,
+        .instance =
+            {
+                .modelMat = tf.world,
+                .matId    = (mr.matId < scene.materials.size()) ? mr.matId : 0u,
+#ifdef XEV_DEV
+                .wireframeMode = static_cast<uint32_t>(mr.wireframe),
+#endif
+            },
     });
   }
 
-  std::sort(bufs.meshInfos.begin() + meshOffset, bufs.meshInfos.end());
+  std::sort(bufs.drawItems.begin(), bufs.drawItems.end());
+}
+
+// stream sorted instances into frameArena and emit instanced meshInfos
+void upload_instances(RenderBuffers& bufs) {
+  if (bufs.drawItems.empty()) return;
+
+  bufs.frameArena.align(16);
+  const size_t n = bufs.drawItems.size();
+
+  for (size_t i = 0; i < n;) {
+    const VkDeviceAddress batchAddr = bufs.frameArena.curr_addr();
+
+    const auto& first = bufs.drawItems[i];
+    uint32_t count    = 0;
+    while (i < n && first.same_mesh(bufs.drawItems[i])) {
+      bufs.frameArena.write(&bufs.drawItems[i].instance,
+                            sizeof(pipe::Mesh::InstanceData));
+      ++i;
+      ++count;
+    }
+
+    bufs.meshInfos.push_back({
+        .vertAddr = first.vertAddr,
+#ifdef XEV_DEV
+        .faceAddr = first.faceAddr,
+#else
+        .faceBuffer = first.faceBuffer,
+#endif
+        .instanceAddr  = batchAddr,
+        .faceCount     = first.faceCount,
+        .instanceCount = count,
+    });
+  }
 }
 
 // stream scene lights directly into frameArena without pre-counting
@@ -191,6 +229,27 @@ VkDeviceAddress upload_scene_buffer(Arena& frameArena,
 
 }  // namespace
 
+bool RenderBuffers::DrawItem::same_mesh(const DrawItem& other) const {
+#ifdef XEV_DEV
+  return faceAddr == other.faceAddr && vertAddr == other.vertAddr &&
+         faceCount == other.faceCount;
+#else
+  return faceBuffer == other.faceBuffer && vertAddr == other.vertAddr &&
+         faceCount == other.faceCount;
+#endif
+}
+
+bool RenderBuffers::DrawItem::operator<(const DrawItem& other) const {
+#ifdef XEV_DEV
+  if (faceAddr != other.faceAddr) return faceAddr < other.faceAddr;
+#else
+  if (faceBuffer != other.faceBuffer) return faceBuffer < other.faceBuffer;
+#endif
+  if (vertAddr != other.vertAddr) return vertAddr < other.vertAddr;
+  if (faceCount != other.faceCount) return faceCount < other.faceCount;
+  return instance.matId < other.instance.matId;
+}
+
 void RenderBuffers::alloc(const ResourceManager& manager) {
   manager.alloc(frameArena);
   manager.alloc(skinnedArena);
@@ -258,6 +317,7 @@ void Renderer3D::draw(TaskGraph& tGraph,
   const size_t skinOffset = bufs.skinningInfos.size();
 
   queue_draws(bufs, scene, camera);
+  upload_instances(bufs);
   auto [lightsAddr, numLights] = upload_lights(bufs.frameArena, scene);
   sync_materials(bufs, scene, currFrameIdx);
   const VkDeviceAddress sceneBufAddr =

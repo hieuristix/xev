@@ -1,6 +1,6 @@
 #ifdef XEV_DEV
 #include <imgui.h>
-#include <xev/resource/scene.h>
+#include <xev/scene/scene.h>
 #include <xev/ui/imgui.h>
 #endif
 #include <xev/logger.h>
@@ -18,15 +18,15 @@ void GUI::draw_hauptmenu(glm::vec2 mousePos,
     layout.container(
         xev::ui::Element{
             .style = {.direction = xev::ui::Direction::Vertical,
-                      .padding = xev::Bound2(50.0f),
-                      .gap = 20.0f},
+                      .padding   = xev::Bound2(50.0f),
+                      .gap       = 20.0f},
         },
         [&] {
           layout.text("Animation Demo", 2.0f);
           layout.button(
               "> Start Demo", 1.0f, btnColor,
               {
-                  .sizing = {.type = xev::ui::SizingType::Grow},
+                  .sizing  = {.type = xev::ui::SizingType::Grow},
                   .padding = xev::Bound2(20.0f, 10.0f),
               },
               [&] { state = GameState::Loading; },
@@ -34,7 +34,7 @@ void GUI::draw_hauptmenu(glm::vec2 mousePos,
           layout.button(
               "> Quit", 1.0f, btnColor,
               {
-                  .sizing = {.type = xev::ui::SizingType::Grow},
+                  .sizing  = {.type = xev::ui::SizingType::Grow},
                   .padding = xev::Bound2(20.0f, 10.0f),
               },
               [&] { isRunning = false; },
@@ -48,8 +48,8 @@ void GUI::draw_loading_screen() {
     layout.container(
         xev::ui::Element{
             .style = {.direction = xev::ui::Direction::Horizontal,
-                      .padding = xev::Bound2(200.0f),
-                      .gap = 20.0f},
+                      .padding   = xev::Bound2(200.0f),
+                      .gap       = 20.0f},
         },
         [&] { layout.text("Loading...", 2.0f); });
   });
@@ -60,8 +60,8 @@ void GUI::draw_gameplay() {
     layout.container(
         xev::ui::Element{
             .style = {.direction = xev::ui::Direction::Horizontal,
-                      .padding = xev::Bound2(20.0f),
-                      .gap = 20.0f},
+                      .padding   = xev::Bound2(20.0f),
+                      .gap       = 20.0f},
         },
         [&] { layout.text("Demo Anim (Single Player)", 1.0f); });
   });
@@ -75,11 +75,12 @@ void GUI::draw_debug(xev::Imgui& imgui,
   if (!m_showDebug) return;
   imgui.draw(tGraph, colorId, [&] {
     ImGui::Begin("Debug");
-    if (scene && scene->on_device() &&
-        ImGui::Checkbox("wireframe", &m_showWireframe)) {
+    if (scene && ImGui::Checkbox("wireframe", &m_showWireframe)) {
       auto mode = m_showWireframe ? xev::WireframeMode::OVERLAY
                                   : xev::WireframeMode::NONE;
-      for (auto& mesh : scene->meshes) mesh.wireframeMode = mode;
+      for (auto [e, mr] : scene->view<xev::MeshRef>().each()) {
+        mr.wireframe = mode;
+      }
     }
     ImGui::End();
   });

@@ -2,7 +2,7 @@
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/filesystem.h>
 #include <nanobind/stl/string.h>
-#include <xev/resource/scene.h>
+#include <xev/scene/scene.h>
 
 namespace nb = nanobind;
 using namespace nb::literals;

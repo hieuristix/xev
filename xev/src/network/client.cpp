@@ -30,7 +30,7 @@ bool Client::connect(std::string_view host, uint16_t port) {
     return false;
   }
 
-#ifdef XEVDEBUG
+#ifdef XEV_DEV
   XEV_INFO("[net:client] connected to {}:{}", host, port);
 #endif
   return true;
